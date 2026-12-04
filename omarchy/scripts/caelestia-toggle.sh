@@ -2,7 +2,8 @@
 set -euo pipefail
 
 prefix="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-caelestia"
-state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-caelestia"
+state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
+state="$state_home/omarchy-caelestia"
 shell="$prefix/etc/xdg/quickshell/caelestia/shell.qml"
 self="$prefix/lib/caelestia/omarchy-caelestia-toggle"
 disabled="$state/disabled"
@@ -48,9 +49,11 @@ supervise() {
         sleep .25
     done
     local library="$prefix/lib/caelestia" imports="$prefix/lib/qt6/qml"
-    mkdir -p -- "$state/wallpaper"
+    mkdir -p -- "$state/wallpaper" "$state_home/caelestia"
+    # The AUR M3Shapes plugin's RUNPATH misses the library beside it.
     env CAELESTIA_OMARCHY=1 CAELESTIA_LIB_DIR="$library" QS_DISABLE_CRASH_HANDLER=1 \
         QML_IMPORT_PATH="$imports${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
+        LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}/usr/lib/qt6/qml/M3Shapes" \
         quickshell -n -p "$shell" 8>&- &
     child=$!
     printf '%s\n' "$child" > "$runtime/pid"
