@@ -23,7 +23,7 @@ Column {
         id: logout
 
         icon: Config.session.icons.logout
-        command: Config.session.commands.logout
+        command: Omarchy.active ? ["omarchy", "system", "logout"] : Config.session.commands.logout
 
         KeyNavigation.down: shutdown
 
@@ -43,7 +43,7 @@ Column {
         id: shutdown
 
         icon: Config.session.icons.shutdown
-        command: Config.session.commands.shutdown
+        command: Omarchy.active ? ["omarchy", "system", "shutdown"] : Config.session.commands.shutdown
 
         KeyNavigation.up: logout
         KeyNavigation.down: hibernate
@@ -75,7 +75,7 @@ Column {
         id: reboot
 
         icon: Config.session.icons.reboot
-        command: Config.session.commands.reboot
+        command: Omarchy.active ? ["omarchy", "system", "reboot"] : Config.session.commands.reboot
 
         KeyNavigation.up: hibernate
     }

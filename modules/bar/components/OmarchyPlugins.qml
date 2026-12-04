@@ -163,12 +163,33 @@ StyledRect {
         Anim {}
     }
 
-    // Picks up plugins installed, enabled or disabled while the bar is collapsed.
+    // Omarchy replaces shell.json on plugin placement changes.
+    FileView {
+        path: `${Paths.home}/.config/omarchy`
+        preload: false
+        watchChanges: true
+        printErrors: false
+        onFileChanged: refreshDelay.restart()
+    }
+
+    FileView {
+        path: `${Paths.home}/.config/omarchy/plugins`
+        preload: false
+        watchChanges: true
+        printErrors: false
+        onFileChanged: refreshDelay.restart()
+    }
+
     Timer {
-        running: true
-        repeat: true
-        interval: 30000
-        onTriggered: root.refresh()
+        id: refreshDelay
+
+        interval: 250
+        onTriggered: {
+            if (listProc.running)
+                restart();
+            else
+                root.refresh();
+        }
     }
 
     FileView {
@@ -202,7 +223,7 @@ StyledRect {
                 try {
                     root.plugins = JSON.parse(text);
                 } catch (e) {
-                    // Omarchy tools unavailable; keep the last list and retry on the timer.
+                    // Keep the last list while the Omarchy shell is unavailable.
                 }
             }
         }

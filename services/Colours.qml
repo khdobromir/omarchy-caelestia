@@ -114,7 +114,7 @@ Singleton {
     }
 
     FileView {
-        path: `${Paths.state}/scheme.json`
+        path: `${Omarchy.active ? Omarchy.state : Paths.state}/scheme.json`
         watchChanges: true
         onFileChanged: reload()
         onLoaded: root.load(text(), false)
@@ -123,7 +123,7 @@ Singleton {
     ImageAnalyser {
         id: analyser
 
-        source: Wallpapers.current
+        source: Omarchy.active && !/\.(avif|bmp|gif|jpe?g|jxl|png|tiff?|webp)$/i.test(Wallpapers.current) ? Wallpapers.fallback : Wallpapers.current
     }
 
     Timer {

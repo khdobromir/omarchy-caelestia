@@ -1,169 +1,46 @@
 # Omarchy + Caelestia
 
-A Caelestia-powered desktop shell integration for Omarchy.
+Caelestia provides the bar, launcher, dashboard, side panels and desktop effects on Omarchy. Omarchy continues to run its session services, including the lockscreen, notifications, polkit, wallpaper, dock and power management. The integration targets Omarchy 4.6 with Lua-configured Hyprland 0.57 and Quickshell 0.3.2.
 
-Bring the Caelestia desktop experience to Omarchy while keeping Omarchy's underlying system, Hyprland configuration, applications, and workflow intact.
+## Install
 
-## Architecture
+Install the native build dependencies before running the installer. Alongside Qt 6, PipeWire, libqalculate and lm_sensors, Caelestia uses the aubio SDK, the **libcava SDK** and the **M3Shapes** QML module. The installer checks capabilities and reports missing dependencies. It runs with user permissions. Caelestia renders the bundled Google Sans Flex font and benefits from Rubik and Material Symbols Rounded for the rest of the interface.
 
-Omarchy remains the system layer while Caelestia provides the visual shell layer through Quickshell.
+From the Hyprland session run:
 
-- Omarchy — system and workflow
-- Hyprland — window management
-- Caelestia — desktop UI, theme, animations, bar, dashboard, launcher, OSD and notifications
-- Quickshell — shell runtime
+```bash
+./omarchy/install.sh
+```
 
-## Requirements
+This stages a Release build in the local data directory, adds a backed-up block to `hypr/bindings.lua` and creates the controller symlink in `~/.local/bin`. A fresh install starts disabled. Pass `--skip-deps` when providing the dependencies in a custom build environment through CMake, pkg-config and the QML import path. If an installation from the previous installer is present, migrate its bindings and files before installing this version. The installer reports the conflicting path.
 
-- Omarchy
-- Hyprland
-- Quickshell
-- CMake
-- Ninja
-- Python 3
-- hyprctl
-- pgrep
-- Qt/QML dependencies required by Caelestia
+| Control | Action |
+| --- | --- |
+| Super+Space | Caelestia launcher when ready, Omarchy root menu otherwise |
+| Super+Alt+F12 | Switch between Caelestia and the native Omarchy bar |
+| Super+Alt+C | Omarchy capture menu |
+| `omarchy-caelestia-toggle on` or `off` | Select a shell and save the choice for the next login |
+| `omarchy-caelestia-toggle status` | Exit successfully when the managed Caelestia is ready in this session |
 
-The installer checks every dependency (packages and fonts) and offers to
-install anything missing with `pacman`, and `yay` for AUR packages such as
-`libcava`, `qt6-m3shapes-git` and `ttf-rubik-vf`. Either `quickshell` or
-`quickshell-git` satisfies the Quickshell requirement. Note that Arch's `cava`
-package only ships the CLI; Caelestia builds against `libcava`.
+The supervisor waits for Omarchy IPC and the Caelestia bar before hiding the Omarchy bar. It restores the bar on exit and after a Caelestia crash if it was visible before activation. A subsequent controller invocation recovers the bar after an interrupted supervisor. The log lives at `${XDG_STATE_HOME:-~/.local/state}/omarchy-caelestia/caelestia.log`.
 
-## Installation
+## Themes, wallpaper and system functions
 
-Clone the integration branch:
+The integration watches Omarchy's active theme and background. It converts the Omarchy palette to Caelestia's color roles and tracks Omarchy's resolved background path for Caelestia. The desktop layer remains transparent so Omarchy can render both static and video backgrounds. Selecting a wallpaper in Caelestia invokes Omarchy's background switcher.
 
-    git clone -b omarchy-integration https://github.com/Hitesh754/omarchy-caelestia.git
-    cd omarchy-caelestia
+Volume and brightness retain the native Omarchy OSD and keys. Caelestia displays status icons from Quickshell's SystemTray model. The sidebar opens Omarchy's notification history, and the utilities toggle uses Omarchy's do-not-disturb state. The existing generic third-party widget menu can still open panels exposed by Omarchy.
 
-Run:
+Override a widget icon with a Material Symbols name in `~/.config/caelestia/omarchy-plugins.json`, for example `{"icons":{"example.widget":"extension"}}`.
 
-    ./omarchy/install.sh
+Caelestia's upstream screen recorder and independent scheme/variant commands require the optional `caelestia` CLI. Omarchy's capture and theme menus are available without it.
 
-The installer checks dependencies, builds and installs Caelestia into the user's local data directory, and sets up the launcher binding, autostart, the on/off toggle and Omarchy theme sync.
+## Update and uninstall
 
-Pass `--skip-deps` to skip the dependency check.
+```bash
+./omarchy/update.sh
+./omarchy/uninstall.sh
+```
 
-## Keybindings
+Update stages the build before stopping a managed Caelestia instance. It preserves the selection and restores the previous build if an active update fails to start. Uninstall removes the managed Lua block and user-local installation while preserving user edits, Caelestia settings, logs and backups.
 
-| Binding | Action |
-|---------|--------|
-| **SUPER + SPACE** | Caelestia launcher |
-| **SUPER + ALT + C** | Turn Caelestia on/off |
-
-Both live in the managed block in `~/.config/hypr/bindings.lua`.
-
-## Autostart and toggle
-
-Caelestia starts at login through `omarchy-caelestia-toggle start`, installed
-to `~/.local/bin`. Turning it off with the toggle (or
-`omarchy-caelestia-toggle off`) persists across logins; turning it back on
-restores autostart.
-
-    omarchy-caelestia-toggle [toggle|on|off|start]
-
-## Theme sync
-
-An Omarchy `theme-set` hook (`~/.config/omarchy/hooks/theme-set.d/60-caelestia.sh`)
-converts the active theme's `colors.toml` into Caelestia's colour scheme and
-points Caelestia at the theme background. Changing the Omarchy theme recolours
-Caelestia live, without a restart.
-
-## Wallpapers
-
-Omarchy stays in charge of the wallpaper. The installer writes
-`~/.config/caelestia/shell.json` with `background.wallpaperEnabled` set to
-`false` (only if that file does not exist yet), so Caelestia's background layer
-stays transparent and Omarchy backgrounds and motion/video wallpaper plugins
-(such as `nosignal.motion-wallpaper`) remain visible, with Caelestia's desktop
-clock and visualiser drawn on top.
-
-## Omarchy plugins in the bar
-
-Third-party Omarchy shell plugins that add a bar widget get a place in the
-Caelestia bar too. They sit behind a single puzzle-piece button: click it to
-reveal one icon per plugin, and click an icon to open that plugin's popout or
-panel. Omarchy's shell still runs the plugin, so it behaves exactly as it does
-in the Omarchy bar, even while the Omarchy bar is hidden.
-
-The list follows Omarchy: every enabled plugin that isn't first-party appears,
-including ones added later with `omarchy plugin add ... --enable` or turned on
-in a plugin manager. Disabled and built-in plugins are left out. The section
-picker Omarchy shows on install only places the widget in the Omarchy bar; it
-appears in Caelestia either way.
-
-Icons come from the plugin's bar widget category. To pick your own, map plugin
-ids to [Material Symbols](https://fonts.google.com/icons) names in
-`~/.config/caelestia/omarchy-plugins.json`:
-
-    {
-      "icons": {
-        "akshar.radio-atlas": "radio"
-      }
-    }
-
-Plugin authors can also set a default with `"caelestia": { "icon": "radio" }`
-in `manifest.json`.
-
-The system tray is compact by default: its icons stay hidden behind an arrow
-until you click it.
-
-## Safety
-
-The integration is designed not to replace Omarchy's system shell.
-
-- Does not modify `/usr/share/omarchy/shell`.
-- Refuses to use `/usr/share/omarchy/shell` as the Caelestia source.
-- Creates backups before modifying the managed Hyprland bindings block.
-- Validates the installation before activation.
-- Supports rollback when activation or startup fails.
-- Preserves user changes to the managed bindings during uninstall.
-- Uninstall removes the toggle and theme hook, and the Caelestia config only if it was not edited.
-
-## Uninstallation
-
-    ./omarchy/uninstall.sh
-
-## Updating
-
-    ./omarchy/update.sh
-
-The update flow stages a new build, activates it, verifies startup, and restores the previous installation if startup fails. It also refreshes the toggle and theme hook. Installs from before autostart existed should re-run `./omarchy/install.sh` once to get the new bindings.
-
-## Project Structure
-
-    caelestia-shell/
-    ├── components/
-    ├── modules/
-    ├── services/
-    ├── utils/
-    ├── assets/
-    ├── CMakeLists.txt
-    ├── shell.qml
-    └── omarchy/
-        ├── install.sh
-        ├── uninstall.sh
-        ├── update.sh
-        ├── hooks/
-        │   └── theme-set-caelestia.sh
-        └── scripts/
-            ├── install-dependencies.sh
-            ├── install-extras.sh
-            └── caelestia-toggle.sh
-
-## Status
-
-Active development. The Omarchy integration, installer, uninstaller, rollback flow, and core shell experience have been tested on Omarchy 4.0.4 with Hyprland 0.56.2 and Quickshell 0.3.0.
-
-## Credits
-
-Based on **Caelestia Shell** by caelestia-dots.
-
-Caelestia Shell is licensed under GPL-3.0.
-
-## License
-
-This project follows the GPL-3.0 licensing of the Caelestia Shell codebase.
-See .
+See [AUDIT.md](AUDIT.md), [PLAN.md](PLAN.md) and [BENCHMARKS.md](BENCHMARKS.md) for the local environment, test results and outstanding desktop acceptance.

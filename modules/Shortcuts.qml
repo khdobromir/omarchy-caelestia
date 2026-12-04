@@ -110,10 +110,12 @@ Scope {
 
     IpcHandler {
         function toggle(drawer: string): void {
+            const screenState = ShellState.forActive();
+            if (!screenState)
+                return;
             if (list().split("\n").includes(drawer)) {
                 if (root.hasFullscreen && ["launcher", "session", "dashboard"].includes(drawer))
                     return;
-                const screenState = ShellState.forActive();
                 screenState[drawer] = !screenState[drawer];
             } else {
                 console.warn(lc, `Drawer "${drawer}" does not exist`);
@@ -122,12 +124,12 @@ Scope {
 
         function list(): string {
             const screenState = ShellState.forActive();
-            return Object.keys(screenState).filter(k => typeof screenState[k] === "boolean").join("\n");
+            return screenState ? Object.keys(screenState).filter(k => typeof screenState[k] === "boolean").join("\n") : "";
         }
 
         function isOpen(drawer: string): string {
             const screenState = ShellState.forActive();
-            if (typeof screenState[drawer] !== "boolean")
+            if (typeof screenState?.[drawer] !== "boolean")
                 return "unknown";
             return screenState[drawer] ? "1" : "0";
         }

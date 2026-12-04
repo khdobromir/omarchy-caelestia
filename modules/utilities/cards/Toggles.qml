@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Bluetooth
+import Quickshell.Io
 import Caelestia.Components
 import Caelestia.Config
 import Caelestia.I18n
@@ -134,9 +135,35 @@ StyledRect {
                 DelegateChoice {
                     roleValue: "dnd"
                     delegate: Toggle {
+                        id: dndToggle
+
+                        property bool omarchyDnd
+
                         icon: "notifications_off"
-                        checked: Notifs.dnd
-                        onClicked: Notifs.dnd = !Notifs.dnd
+                        checked: Omarchy.active ? omarchyDnd : Notifs.dnd
+                        enabled: !dndRequest.running
+                        onClicked: {
+                            if (Omarchy.active)
+                                dndRequest.exec(["omarchy-shell", "notifications", "toggleDnd"]);
+                            else
+                                Notifs.dnd = !Notifs.dnd;
+                        }
+                        Component.onCompleted: {
+                            if (Omarchy.active)
+                                dndRequest.exec(["omarchy-shell", "notifications", "isDnd"]);
+                        }
+
+                        Process {
+                            id: dndRequest
+
+                            stdout: StdioCollector {
+                                onStreamFinished: {
+                                    const result = text.trim();
+                                    if (result === "on" || result === "off")
+                                        dndToggle.omarchyDnd = result === "on";
+                                }
+                            }
+                        }
                     }
                 }
                 DelegateChoice {

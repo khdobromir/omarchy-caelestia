@@ -1,5 +1,7 @@
 # Omarchy-Caelestia Progress
 
+Historical upstream handoff. The current adaptation is documented in [AUDIT.md](AUDIT.md), [PLAN.md](PLAN.md) and [BENCHMARKS.md](BENCHMARKS.md).
+
 ## Goal
 Production-quality Omarchy + Caelestia desktop shell integration.
 

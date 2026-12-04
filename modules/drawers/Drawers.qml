@@ -11,6 +11,7 @@ Variants {
         id: scope
 
         required property ShellScreen modelData
+        readonly property bool ready: content.visible && content.bar.ready
 
         Exclusions {
             screen: scope.modelData

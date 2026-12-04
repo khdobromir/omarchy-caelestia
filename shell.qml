@@ -11,6 +11,7 @@ import "modules/areapicker"
 import "modules/lock"
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.services
 
 ShellRoot {
@@ -28,15 +29,33 @@ ShellRoot {
     ServiceLoader {}
 
     Background {}
-    Drawers {}
-    AreaPicker {}
-    Lock {
-        id: lock
+    Drawers {
+        id: drawers
     }
 
+    AreaPicker {}
     Shortcuts {}
-    BatteryMonitor {}
-    IdleMonitors {
-        lock: lock
+
+    LazyLoader {
+        active: !Omarchy.active
+
+        Scope {
+            Lock {
+                id: standaloneLock
+            }
+
+            BatteryMonitor {}
+            IdleMonitors {
+                lock: standaloneLock
+            }
+        }
+    }
+
+    IpcHandler {
+        function ready(): bool {
+            return drawers.instances.some(drawer => drawer.ready);
+        }
+
+        target: "desktop"
     }
 }

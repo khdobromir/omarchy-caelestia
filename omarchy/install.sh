@@ -1,272 +1,148 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SOURCE_DIR="$PROJECT_ROOT"
-DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
-STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
-CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+data="${XDG_DATA_HOME:-$HOME/.local/share}"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-caelestia"
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+prefix="$data/omarchy-caelestia"
+previous="$data/omarchy-caelestia.previous"
+bindings="$config/hypr/bindings.lua"
+controller="$HOME/.local/bin/omarchy-caelestia-toggle"
+target="$prefix/lib/caelestia/omarchy-caelestia-toggle"
+editor="$repo/omarchy/scripts/bindings.py"
+export CAELESTIA_OPERATION_LOCKED=1
 
-INSTALL_PREFIX="$DATA_HOME/omarchy-caelestia"
-SHELL_DIR="$INSTALL_PREFIX/etc/xdg/quickshell/caelestia"
-SHELL_FILE="$SHELL_DIR/shell.qml"
-QML_DIR="$INSTALL_PREFIX/lib/qt6/qml"
-LIB_DIR="$INSTALL_PREFIX/lib/caelestia"
-LINK_PATH="$CONFIG_HOME/quickshell/caelestia"
+die() { printf '%s\n' "$*" >&2; exit 1; }
 
-BINDINGS_FILE="$CONFIG_HOME/hypr/bindings.lua"
-STATE_DIR="$STATE_HOME/omarchy-caelestia"
-BACKUP_DIR="$STATE_DIR/backups"
-BACKUP_STATE="$STATE_DIR/bindings-backup"
-OWNED_HASH="$STATE_DIR/bindings-owned-hash"
-LOG_FILE="$STATE_DIR/caelestia.log"
-
-BLOCK_START="-- BEGIN OMARCHY-CAELESTIA: launcher"
-BLOCK_END="-- END OMARCHY-CAELESTIA: launcher"
-
-die(){ echo "✗ $*" >&2; exit 1; }
-info(){ echo "==> $*"; }
-
-SKIP_DEPS=0
+skip_deps=0
+update=0
 for arg in "$@"; do
     case "$arg" in
-        --skip-deps) SKIP_DEPS=1 ;;
-        *) die "Unknown option: $arg (supported: --skip-deps)" ;;
+        --skip-deps) skip_deps=1 ;;
+        --update) update=1 ;;
+        *) die "Unknown option: $arg" ;;
     esac
 done
 
-[[ -d "$SOURCE_DIR" ]] || die "Caelestia source not found: $SOURCE_DIR"
-[[ -f "$BINDINGS_FILE" ]] || die "Hyprland bindings not found: $BINDINGS_FILE"
-
-if [[ "$SKIP_DEPS" -eq 0 ]]; then
-    "$SOURCE_DIR/omarchy/scripts/install-dependencies.sh" ||
-        die "Dependencies are missing (re-run with --skip-deps to bypass the check)"
-    echo
+(( skip_deps )) || "$repo/omarchy/scripts/install-dependencies.sh"
+[[ -n ${WAYLAND_DISPLAY:-} && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] ||
+    die "Run this command inside the Hyprland session."
+[[ -f "$bindings" && ! -L "$bindings" ]] || die "Expected a regular bindings file: $bindings"
+[[ ! -L "$prefix" ]] || die "Unexpected installation symlink: $prefix"
+if [[ -e "$prefix" ]]; then
+    [[ -f "$prefix/.omarchy-caelestia-managed" ]] ||
+        die "Remove the previous installer version before migrating: $prefix"
+elif (( update )); then
+    die "Caelestia is not installed."
 fi
-
-for c in cmake ninja qs hyprctl python3 pgrep; do
-    command -v "$c" >/dev/null || die "$c is required"
-done
-
-pgrep -x quickshell -a 2>/dev/null | grep -Fq "/usr/share/omarchy/shell" ||
-    die "Omarchy shell is not detected; refusing to continue."
-
-[[ "$SOURCE_DIR" != "/usr/share/omarchy/shell" ]] ||
-    die "Refusing to use /usr/share/omarchy/shell as source."
-
-mkdir -p "$STATE_DIR" "$BACKUP_DIR" "$CONFIG_HOME/quickshell"
-
-if [[ -e "$LINK_PATH" && ! -L "$LINK_PATH" ]]; then
-    [[ -d "$LINK_PATH" && -z "$(find "$LINK_PATH" -mindepth 1 -maxdepth 1 -print -quit)" ]] ||
-        die "$LINK_PATH exists and is not an empty directory/symlink; refusing to touch it."
-    rmdir "$LINK_PATH"
+[[ ! -e "$previous" && ! -L "$previous" ]] || die "An interrupted update left $previous."
+if [[ -L "$controller" ]]; then
+    [[ $(readlink -- "$controller") == "$target" ]] || die "Controller path belongs to another installation."
+elif [[ -e "$controller" ]]; then
+    die "Controller path already exists: $controller"
 fi
+mkdir -p -- "$data" "$state/backups" "$(dirname "$controller")"
+exec 9>"$state/operation.lock"
+flock -w 25 9
 
-# Existing installation must be a recognizable Caelestia install.
-if [[ -e "$INSTALL_PREFIX" ]]; then
-    [[ -f "$INSTALL_PREFIX/lib/caelestia/version" ]] ||
-        die "$INSTALL_PREFIX exists but is not a recognized Caelestia installation; refusing to remove it."
-fi
-
-STAGING_ROOT="$(mktemp -d "$DATA_HOME/.omarchy-caelestia-install.XXXXXX")"
-STAGING_PREFIX="$STAGING_ROOT/omarchy-caelestia"
-
-INSTALLED_NEW=0
-OLD_INSTALL_MOVED=0
-LINK_CREATED=0
-BINDINGS_CHANGED=0
-BACKUP_FILE=""
-NEW_PID=""
-
-rollback(){
+staging=$(mktemp -d "$data/.omarchy-caelestia.XXXXXXXX")
+swapped=0
+old_moved=0
+linked=0
+bindings_changed=0
+disabled_created=0
+was_running=0
+old_stopped=0
+backup=
+rollback() {
     local rc=$?
-    [[ "$rc" -eq 0 ]] && return 0
-    trap - EXIT
-
-    echo
-    echo "==> Installation failed; rolling back"
-
-    if [[ -n "$NEW_PID" ]]; then
-        kill "$NEW_PID" 2>/dev/null || true
-        sleep 1
-        kill -9 "$NEW_PID" 2>/dev/null || true
+    if (( rc != 0 )); then
+        printf '%s\n' "Installation failed. Restoring the previous installation." >&2
+        if (( swapped )); then
+            if ! "$target" stop; then
+                printf 'New installation retained at %s for recovery.\n' "$prefix" >&2
+                rm -rf -- "$staging"
+                return
+            fi
+            rm -rf -- "$prefix"
+        fi
+        if (( old_moved )) && ! mv -- "$previous" "$prefix"; then
+            printf 'Previous installation remains at %s.\n' "$previous" >&2
+        fi
+        (( ! linked )) || rm -f -- "$controller"
+        (( ! disabled_created )) || rm -f -- "$state/disabled"
+        if (( bindings_changed )); then
+            if cmp -s -- "$bindings" "$staging/expected-bindings"; then
+                cp -p -- "$backup" "$bindings"
+            else
+                python3 "$editor" remove "$bindings" || true
+            fi
+            hyprctl reload config-only >/dev/null || true
+        fi
+        (( ! was_running || ! old_stopped )) || "$target" on || true
     fi
-
-    if [[ "$BINDINGS_CHANGED" -eq 1 && -f "$BACKUP_FILE" ]]; then
-        cp --preserve=mode,ownership,timestamps "$BACKUP_FILE" "$BINDINGS_FILE" || true
-        hyprctl reload >/dev/null 2>&1 || true
-    fi
-
-    if [[ "$LINK_CREATED" -eq 1 && -L "$LINK_PATH" ]]; then
-        rm -f "$LINK_PATH" || true
-    fi
-
-    if [[ "$INSTALLED_NEW" -eq 1 ]]; then
-        rm -rf -- "$INSTALL_PREFIX" || true
-    fi
-
-    if [[ "$OLD_INSTALL_MOVED" -eq 1 && -d "$INSTALL_PREFIX.previous-install" ]]; then
-        mv "$INSTALL_PREFIX.previous-install" "$INSTALL_PREFIX" || true
-    fi
-
-    rm -rf -- "$STAGING_ROOT" || true
-    echo "✓ Rollback completed."
-    exit "$rc"
+    rm -rf -- "$staging"
 }
 trap rollback EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 
-info "Building Caelestia"
-BUILD_DIR="$SOURCE_DIR/build"
-cmake -S "$SOURCE_DIR" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build "$BUILD_DIR"
+build="$repo/build/omarchy"
+cmake -S "$repo" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DENABLE_MODULES='extras;plugin;shell' -DINSTALL_LIBDIR=lib/caelestia \
+    -DINSTALL_QMLDIR=lib/qt6/qml -DINSTALL_QSCONFDIR=etc/xdg/quickshell/caelestia
+cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+release="$staging/release"
+cmake --install "$build" --prefix "$release"
 
-info "Installing into temporary staging"
-mkdir -p "$STAGING_PREFIX"
-cmake --install "$BUILD_DIR" --prefix "$STAGING_PREFIX"
+lib="$release/lib/caelestia"
+[[ -f "$release/etc/xdg/quickshell/caelestia/shell.qml" &&
+   -x "$lib/version" && -d "$release/lib/qt6/qml/Caelestia" ]] || die "Staged build is incomplete."
+install -m 755 "$repo/omarchy/scripts/caelestia-toggle.sh" "$lib/omarchy-caelestia-toggle"
+install -m 755 "$repo/omarchy/hooks/theme-set-caelestia.sh" "$lib/omarchy-theme-sync"
+touch "$release/.omarchy-caelestia-managed"
 
-[[ -f "$STAGING_PREFIX/etc/xdg/quickshell/caelestia/shell.qml" ]] ||
-    die "Staged shell.qml is missing"
-[[ -d "$STAGING_PREFIX/lib/qt6/qml/Caelestia" ]] ||
-    die "Staged Caelestia QML modules are missing"
-[[ -d "$STAGING_PREFIX/lib/caelestia" ]] ||
-    die "Staged Caelestia libraries are missing"
-[[ -f "$STAGING_PREFIX/lib/caelestia/version" ]] ||
-    die "Staged version information is missing"
+cp -p -- "$bindings" "$staging/expected-bindings"
+python3 "$editor" install "$staging/expected-bindings"
+luac -p "$staging/expected-bindings"
 
-info "Activating validated installation"
-
-if [[ -e "$INSTALL_PREFIX" ]]; then
-    rm -rf -- "$INSTALL_PREFIX.previous-install"
-    mv "$INSTALL_PREFIX" "$INSTALL_PREFIX.previous-install"
-    OLD_INSTALL_MOVED=1
-fi
-
-mv "$STAGING_PREFIX" "$INSTALL_PREFIX"
-INSTALLED_NEW=1
-
-info "Configuring Quickshell"
-
-if [[ -L "$LINK_PATH" ]]; then
-    TARGET="$(readlink -f "$LINK_PATH" 2>/dev/null || true)"
-    [[ "$TARGET" == "$SHELL_DIR" ]] ||
-        die "Existing Quickshell link points somewhere unexpected."
-    rm -f "$LINK_PATH"
-fi
-
-ln -s "$SHELL_DIR" "$LINK_PATH"
-LINK_CREATED=1
-
-STAMP="$(date +%Y%m%d-%H%M%S)"
-BACKUP_FILE="$BACKUP_DIR/bindings.lua.$STAMP"
-cp --preserve=mode,ownership,timestamps "$BINDINGS_FILE" "$BACKUP_FILE"
-printf '%s\n' "$BACKUP_FILE" > "$BACKUP_STATE"
-
-info "Installing managed Caelestia bindings and autostart"
-
-python3 - "$BINDINGS_FILE" "$BLOCK_START" "$BLOCK_END" <<'PY'
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-start = sys.argv[2]
-end = sys.argv[3]
-text = path.read_text()
-
-block = """-- BEGIN OMARCHY-CAELESTIA: launcher
-hl.unbind("SUPER + SPACE")
-hl.bind(
-    "SUPER + SPACE",
-    hl.dsp.exec_cmd("qs ipc -c caelestia call drawers toggle launcher"),
-    { description = "Caelestia launcher" }
-)
-
--- Start Caelestia at login unless it was turned off with the toggle.
-o.exec_on_start(os.getenv("HOME") .. "/.local/bin/omarchy-caelestia-toggle start")
-
--- Turn Caelestia on/off; the choice persists across logins.
-hl.unbind("SUPER + ALT + C")
-hl.bind(
-    "SUPER + ALT + C",
-    hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/omarchy-caelestia-toggle toggle"),
-    { description = "Toggle Caelestia" }
-)
--- END OMARCHY-CAELESTIA: launcher"""
-
-if start in text or end in text:
-    if start not in text or end not in text:
-        raise SystemExit("Incomplete Caelestia marker block found.")
-    before, rest = text.split(start, 1)
-    _, after = rest.split(end, 1)
-    text = before.rstrip() + "\n\n" + block + after
-else:
-    text = text.rstrip() + "\n\n" + block + "\n"
-
-tmp = path.with_name(path.name + ".caelestia.tmp")
-tmp.write_text(text)
-tmp.replace(path)
-PY
-
-BINDINGS_CHANGED=1
-
-hyprctl reload >/dev/null
-sleep 1
-
-ERRORS="$(hyprctl configerrors 2>&1 || true)"
-[[ -z "$ERRORS" || "$ERRORS" == "no errors" || "$ERRORS" == "No errors" ]] ||
-    { printf '%s\n' "$ERRORS"; die "Hyprland reported configuration errors"; }
-
-printf '%s\n' "$(sha256sum "$BINDINGS_FILE" | awk '{print $1}')" > "$OWNED_HASH"
-
-"$SOURCE_DIR/omarchy/scripts/install-extras.sh"
-
-rm -f "$STATE_DIR/disabled"
-
-# A running instance (reinstall) still points at the replaced files.
-"$SOURCE_DIR/omarchy/scripts/stop-shell.sh" >/dev/null || true
-sleep 1
-
-info "Starting Caelestia"
-
-QML2_IMPORT_PATH="$QML_DIR"
-
-nohup env \
-    QS_ICON_THEME=Adwaita \
-    CAELESTIA_LIB_DIR="$LIB_DIR" \
-    QML2_IMPORT_PATH="$QML2_IMPORT_PATH" \
-    qs -c caelestia >"$LOG_FILE" 2>&1 &
-
-NEW_PID=$!
-
-RUNNING=0
-for _ in {1..20}; do
-    if kill -0 "$NEW_PID" 2>/dev/null &&
-       tr '\0' '\n' < "/proc/$NEW_PID/environ" 2>/dev/null |
-       grep -qx "CAELESTIA_LIB_DIR=$LIB_DIR"; then
-        RUNNING=1
-        break
+if [[ -x "$target" ]]; then
+    if "$target" status; then
+        was_running=1
     fi
-    sleep .5
-done
-
-if [[ "$RUNNING" -ne 1 ]]; then
-    cat "$LOG_FILE" 2>/dev/null || true
-    die "Caelestia did not start successfully"
+    "$target" stop
+    old_stopped=1
+fi
+if [[ -d "$prefix" ]]; then
+    mv -- "$prefix" "$previous"
+    old_moved=1
+elif [[ ! -e "$state/disabled" ]]; then
+    touch "$state/disabled"
+    disabled_created=1
+fi
+mv -- "$release" "$prefix"
+swapped=1
+if [[ ! -L "$controller" ]]; then
+    ln -s -- "$target" "$controller"
+    linked=1
 fi
 
-if [[ "$OLD_INSTALL_MOVED" -eq 1 && -d "$INSTALL_PREFIX.previous-install" ]]; then
-    rm -rf -- "$INSTALL_PREFIX.previous-install"
-    OLD_INSTALL_MOVED=0
+if ! cmp -s -- "$bindings" "$staging/expected-bindings"; then
+    backup=$(mktemp "$state/backups/bindings.lua.XXXXXXXX")
+    cp -p -- "$bindings" "$backup"
+    python3 "$editor" install "$bindings"
+    bindings_changed=1
+    hyprctl reload config-only | grep -Fxq ok
+    errors=$(hyprctl configerrors)
+    [[ -z "$errors" ]] || die "$errors"
 fi
 
-rm -rf -- "$STAGING_ROOT"
+(( ! was_running )) || "$target" on
 trap - EXIT
-
-echo
-echo "========================================"
-echo " Installation complete"
-echo "========================================"
-echo
-printf 'Shell:      %s\nQML:        %s\nLibrary:    %s\nLauncher:   SUPER + SPACE\nToggle:     SUPER + ALT + C\nAutostart:  enabled (omarchy-caelestia-toggle)\nTheme sync: Omarchy theme-set hook\nPID:        %s\n' \
-    "$SHELL_FILE" "$QML_DIR" "$LIB_DIR" "$NEW_PID"
-echo
-echo "Omarchy's /usr/share/omarchy/shell was not modified."
+(( ! old_moved )) || rm -rf -- "$previous"
+rm -rf -- "$staging"
+printf 'Caelestia staged at %s\n' "$prefix"
+if (( ! was_running )); then
+    printf '%s\n' 'Enable Caelestia with Super+Alt+F12 or omarchy-caelestia-toggle on.'
+fi

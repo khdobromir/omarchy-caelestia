@@ -1708,7 +1708,10 @@ Singleton {
                 LC_ALL: "C.UTF-8"
             })
         stdout: SplitParser {
-            onRead: root.refreshOnConnectionChange()
+            onRead: {
+                monitorRestartTimer.interval = 2000;
+                root.refreshOnConnectionChange();
+            }
         }
         onExited: monitorRestartTimer.start() // qmllint disable signal-handler-parameters
     }
@@ -1718,6 +1721,7 @@ Singleton {
 
         interval: 2000
         onTriggered: {
+            interval = Math.min(interval * 2, 30000);
             monitorProc.running = true;
         }
     }

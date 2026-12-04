@@ -11,7 +11,7 @@ import qs.utils
 Searcher {
     id: root
 
-    readonly property string currentNamePath: `${Paths.state}/wallpaper/path.txt`
+    readonly property string currentNamePath: `${Omarchy.active ? Omarchy.state : Paths.state}/wallpaper/path.txt`
     readonly property list<string> smartArg: GlobalConfig.services.smartScheme ? [] : ["--no-smart"]
     readonly property string fallback: Quickshell.shellPath("assets/wallpaper.webp")
 
@@ -30,10 +30,19 @@ Searcher {
     }
 
     function setRandom(): void {
+        if (Omarchy.active) {
+            if (list.length)
+                setWallpaper(list[Math.floor(Math.random() * list.length)].path);
+            return;
+        }
         Quickshell.execDetached(["caelestia", "wallpaper", "-r", ...smartArg]);
     }
 
     function setWallpaper(path: string): void {
+        if (Omarchy.active) {
+            Quickshell.execDetached(["omarchy", "theme", "bg", "set", path]);
+            return;
+        }
         actualCurrent = path;
         Quickshell.execDetached(["caelestia", "wallpaper", "-f", path, ...smartArg]);
     }
@@ -42,7 +51,7 @@ Searcher {
         previewPath = path;
         showPreview = true;
 
-        if (Colours.scheme === "dynamic")
+        if (!Omarchy.active && Colours.scheme === "dynamic")
             getPreviewColoursProc.running = true;
     }
 
@@ -91,7 +100,8 @@ Searcher {
             let wall = text().trim();
             if (!wall) {
                 wall = root.fallback;
-                Quickshell.execDetached(["caelestia", "wallpaper", "-f", root.fallback, ...root.smartArg]);
+                if (!Omarchy.active)
+                    Quickshell.execDetached(["caelestia", "wallpaper", "-f", root.fallback, ...root.smartArg]);
             }
             root.actualCurrent = wall;
             root.previewColourLock = false;
@@ -99,7 +109,8 @@ Searcher {
         onLoadFailed: {
             root.actualCurrent = root.fallback;
             root.previewColourLock = false;
-            Quickshell.execDetached(["caelestia", "wallpaper", "-f", root.fallback, ...root.smartArg]);
+            if (!Omarchy.active)
+                Quickshell.execDetached(["caelestia", "wallpaper", "-f", root.fallback, ...root.smartArg]);
         }
     }
 

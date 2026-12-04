@@ -8,6 +8,7 @@ import Caelestia.I18n
 import Caelestia.Services
 import qs.services
 import qs.utils
+import qs.modules.nexus
 
 Searcher {
     id: root
@@ -50,6 +51,14 @@ Searcher {
                 Colours.setMode(command[1]);
             } else {
                 list.screenState.launcher = false;
+                if (Omarchy.active && command.join(" ") === "caelestia wallpaper -r") {
+                    Wallpapers.setRandom();
+                    return;
+                }
+                if (Omarchy.active && command.join(" ") === "caelestia shell nexus open") {
+                    WindowFactory.create();
+                    return;
+                }
                 if (!SessionManager.exec(command))
                     Quickshell.execDetached(command);
             }

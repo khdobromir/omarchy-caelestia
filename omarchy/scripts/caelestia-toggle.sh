@@ -1,75 +1,170 @@
 #!/usr/bin/env bash
-# Start, stop or toggle the Caelestia shell (omarchy-caelestia).
-# Usage: omarchy-caelestia-toggle [toggle|on|off|start]
-#   toggle  stop if running, start if not (default)
-#   on/off  force a state; the choice persists across logins
-#   start   start at login unless it was turned off
+set -euo pipefail
 
-PREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-caelestia"
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-caelestia"
-DISABLED_FLAG="$STATE_DIR/disabled"
-LOG_FILE="$STATE_DIR/caelestia.log"
+prefix="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-caelestia"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-caelestia"
+shell="$prefix/etc/xdg/quickshell/caelestia/shell.qml"
+self="$prefix/lib/caelestia/omarchy-caelestia-toggle"
+disabled="$state/disabled"
+bar_flag="$HOME/.local/state/omarchy/toggles/bar-off"
+bar_restore="$state/restore-omarchy-bar"
 
-mkdir -p "$STATE_DIR"
+die() { printf '%s\n' "$*" >&2; exit 1; }
 
-running_pid() {
-    pgrep -x -f "qs -c caelestia" | head -n1
+require_session() {
+    [[ -n ${XDG_RUNTIME_DIR:-} && -n ${WAYLAND_DISPLAY:-} && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] ||
+        die "Run this command inside the Hyprland session."
+    display="$WAYLAND_DISPLAY"
+    [[ $display == /* ]] || display="$XDG_RUNTIME_DIR/$display"
+    [[ -S "$display" ]] || die "Wayland display is unavailable: $display"
+    runtime="$XDG_RUNTIME_DIR/omarchy-caelestia"
+    session="$HYPRLAND_INSTANCE_SIGNATURE:$display"
+    mkdir -p -- "$runtime" "$state"
 }
 
-notify() {
-    command -v omarchy-notification-send >/dev/null &&
-        omarchy-notification-send -u low "$1" >/dev/null 2>&1 &
+owned_session() {
+    [[ -f "$runtime/session" && $(<"$runtime/session") == "$session" ]]
+}
+
+restore_bar() {
+    [[ -f "$bar_restore" ]] || return 0
+    omarchy toggle bar off && [[ ! -e "$bar_flag" ]] && rm -f -- "$bar_restore"
+}
+
+supervise() {
+    unset CAELESTIA_OPERATION_LOCKED
+    exec 8>"$runtime/supervisor.lock"
+    flock -n 8 || exit 1
+    rm -f -- "$runtime/ready"
+    printf '%s\n' "$session" > "$runtime/session"
+    touch "$runtime/attempted"
+    trap 'rm -f -- "$runtime/ready" "$runtime/session" "$runtime/pid"; restore_bar' EXIT
+    trap 'if [[ -n ${child:-} ]]; then kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; fi; exit 0' HUP INT TERM
+    restore_bar
+    [[ -f "$shell" ]] || die "Caelestia is not installed."
+    local deadline=$((SECONDS + 15)) ready
+    until timeout 1s omarchy-shell shell ping 2>/dev/null | grep -Fxq ok; do
+        (( SECONDS < deadline )) || die "Omarchy shell IPC is unavailable."
+        sleep .25
+    done
+    local library="$prefix/lib/caelestia" imports="$prefix/lib/qt6/qml"
+    mkdir -p -- "$state/wallpaper"
+    env CAELESTIA_OMARCHY=1 CAELESTIA_LIB_DIR="$library" QS_DISABLE_CRASH_HANDLER=1 \
+        QML_IMPORT_PATH="$imports${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
+        quickshell -n -p "$shell" 8>&- &
+    child=$!
+    printf '%s\n' "$child" > "$runtime/pid"
+    deadline=$((SECONDS + 15))
+    while kill -0 "$child" 2>/dev/null && (( SECONDS < deadline )); do
+        ready=$(timeout 1s quickshell ipc --pid "$child" call desktop ready 2>/dev/null) || ready=
+        if [[ "$ready" == true ]] && kill -0 "$child" 2>/dev/null; then
+            if [[ ! -f "$bar_flag" ]]; then
+                touch "$bar_restore"
+                if ! omarchy toggle bar on || [[ ! -f "$bar_flag" ]]; then
+                    break
+                fi
+            fi
+            touch "$runtime/ready"
+            wait "$child"
+            return
+        fi
+        sleep .15
+    done
+    kill -TERM "$child" 2>/dev/null || true
+    wait "$child" || true
+    die "Caelestia did not expose a ready desktop."
+}
+
+runtime_busy() {
+    ! flock -n "$runtime/supervisor.lock" true
+}
+
+instances() {
+    quickshell list --all --json | jq -c --arg shell "$shell" '[.[] | select(.config_path == $shell) | .pid]'
 }
 
 start() {
-    [[ -n "$(running_pid)" ]] && return 0
-    [[ -f "$PREFIX/etc/xdg/quickshell/caelestia/shell.qml" ]] || {
-        echo "Caelestia is not installed in $PREFIX" >&2
-        return 1
-    }
-    QS_ICON_THEME=Adwaita \
-    CAELESTIA_LIB_DIR="$PREFIX/lib/caelestia" \
-    QML2_IMPORT_PATH="$PREFIX/lib/qt6/qml" \
-        setsid -f qs -c caelestia >"$LOG_FILE" 2>&1 </dev/null
+    if runtime_busy; then
+        owned_session && [[ -f "$runtime/ready" ]] ||
+            die "Another session owns Caelestia, or its supervisor is recovering."
+        return 0
+    fi
+    restore_bar
+    local running
+    running=$(instances)
+    [[ $running == "[]" ]] || die "Stop the unmanaged Caelestia instance before starting the supervisor."
+    rm -f -- "$runtime/ready" "$runtime/attempted"
+    setsid -f "$self" supervise 9>&- >"$state/caelestia.log" 2>&1 </dev/null
+    local deadline=$((SECONDS + 35))
+    while (( SECONDS < deadline )); do
+        if [[ -f "$runtime/ready" ]] && owned_session && runtime_busy; then
+            return 0
+        fi
+        sleep .15
+        if [[ -f "$runtime/attempted" ]] && ! runtime_busy; then
+            die "Caelestia failed to start. See $state/caelestia.log"
+        fi
+    done
+    die "Caelestia startup timed out. See $state/caelestia.log"
 }
 
 stop() {
-    local pid
-    pid="$(running_pid)" || true
-    [[ -n "$pid" ]] || return 0
-    kill "$pid" 2>/dev/null
-    for _ in {1..20}; do
-        kill -0 "$pid" 2>/dev/null || return 0
-        sleep 0.1
-    done
-    kill -9 "$pid" 2>/dev/null
+    local running
+    if runtime_busy; then
+        owned_session || die "Caelestia belongs to another Hyprland session."
+        local pid
+        if [[ -f "$runtime/pid" ]]; then
+            pid=$(<"$runtime/pid")
+            running=$(instances)
+            if jq -e --arg pid "$pid" 'map(tostring) | index($pid) != null' <<<"$running" >/dev/null; then
+                timeout 8s quickshell kill --pid "$pid" || true
+            fi
+        fi
+        flock -w 17 "$runtime/supervisor.lock" true ||
+            die "Caelestia supervisor has not completed cleanup."
+    fi
+    restore_bar
+    running=$(instances)
+    [[ $running == "[]" ]] || die "An unmanaged Caelestia is still running."
 }
 
 case "${1:-toggle}" in
-    start)
-        [[ -f "$DISABLED_FLAG" ]] || start
-        ;;
-    on)
-        rm -f "$DISABLED_FLAG"
-        start
-        ;;
-    off)
-        touch "$DISABLED_FLAG"
-        stop
-        ;;
-    toggle)
-        if [[ -n "$(running_pid)" ]]; then
-            touch "$DISABLED_FLAG"
-            stop
-            notify "Caelestia off"
-        else
-            rm -f "$DISABLED_FLAG"
-            start
-            notify "Caelestia on"
+    launcher)
+        if [[ -n ${XDG_RUNTIME_DIR:-} && -n ${WAYLAND_DISPLAY:-} &&
+              -f "$XDG_RUNTIME_DIR/omarchy-caelestia/ready" ]] &&
+            timeout 2s quickshell ipc -p "$shell" call drawers toggle launcher >/dev/null 2>&1; then
+            exit 0
         fi
+        exec omarchy-menu toggle root
+        ;;
+    supervise)
+        require_session
+        supervise
+        exit
+        ;;
+    on|off|start|stop|status|toggle)
+        require_session
+        exec 9>"$state/operation.lock"
+        [[ ${CAELESTIA_OPERATION_LOCKED:-} == 1 ]] || flock -w 25 9
         ;;
     *)
-        echo "Usage: $(basename "$0") [toggle|on|off|start]" >&2
-        exit 1
+        die "Usage: omarchy-caelestia-toggle [on|off|start|stop|status|toggle|launcher]"
+        ;;
+esac
+
+case "${1:-toggle}" in
+    start) [[ -f "$disabled" ]] || start ;;
+    on) start; rm -f -- "$disabled" ;;
+    off) stop; touch "$disabled" ;;
+    stop) stop ;;
+    status) owned_session && [[ -f "$runtime/ready" ]] && runtime_busy ;;
+    toggle)
+        if runtime_busy; then
+            stop
+            touch "$disabled"
+        else
+            start
+            rm -f -- "$disabled"
+        fi
         ;;
 esac

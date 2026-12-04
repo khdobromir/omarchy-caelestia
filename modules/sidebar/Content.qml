@@ -1,6 +1,8 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import Caelestia.Config
+import Caelestia.I18n
 import qs.components
 import qs.services
 
@@ -23,11 +25,26 @@ Item {
             radius: Tokens.rounding.large
             color: Colours.tPalette.m3surfaceContainerLow
 
-            NotifDock {
-                objectName: "sidebarNotifications"
+            Loader {
+                anchors.fill: parent
+                active: !Omarchy.active
 
-                props: root.props
-                screenState: root.screenState
+                sourceComponent: NotifDock {
+                    objectName: "sidebarNotifications"
+
+                    props: root.props
+                    screenState: root.screenState
+                }
+            }
+
+            Button {
+                anchors.centerIn: parent
+                visible: Omarchy.active
+                text: Tr.tr("Open notification history")
+                onClicked: {
+                    root.screenState.sidebar = false;
+                    Omarchy.showNotificationHistory();
+                }
             }
         }
 

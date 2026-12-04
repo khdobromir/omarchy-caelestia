@@ -15,12 +15,13 @@ Variants {
         id: win
 
         required property ShellScreen modelData
+        readonly property bool paintsWallpaper: !Omarchy.active && contentItem.Config.background.wallpaperEnabled
 
         screen: modelData
         name: "background"
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: contentItem.Config.background.wallpaperEnabled ? WlrLayer.Background : WlrLayer.Bottom
-        color: contentItem.Config.background.wallpaperEnabled ? "black" : "transparent"
+        WlrLayershell.layer: paintsWallpaper ? WlrLayer.Background : WlrLayer.Bottom
+        color: paintsWallpaper ? "black" : "transparent"
         surfaceFormat.opaque: false
 
         anchors.top: true
@@ -45,7 +46,7 @@ Variants {
                 asynchronous: true
 
                 anchors.fill: parent
-                active: Config.background.wallpaperEnabled
+                active: win.paintsWallpaper
 
                 sourceComponent: Wallpaper {}
             }
