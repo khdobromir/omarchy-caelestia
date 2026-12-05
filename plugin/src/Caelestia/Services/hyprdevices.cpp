@@ -116,8 +116,6 @@ bool HyprKeyboard::updateLastIpcObject(const QJsonObject& object) {
     if (last.value(u"active_keymap"_s) != object.value(u"active_keymap"_s)) {
         dirty = true;
         emit activeKeymapChanged();
-        if (isMain && !last.value(u"active_keymap"_s).toString().isEmpty())
-            toastKbLayout(object.value(u"active_keymap"_s).toString());
     }
     if (last.value(u"capsLock"_s) != object.value(u"capsLock"_s)) {
         dirty = true;
@@ -148,6 +146,9 @@ QQmlListProperty<HyprKeyboard> HyprDevices::keyboards() {
 bool HyprDevices::updateLastIpcObject(const QJsonObject& object) {
     const auto val = object.value(u"keyboards"_s).toArray();
     bool dirty = false;
+    bool fcitxIsMain = false;
+    QString mainKeymapChange;
+    QString otherKeymapChange;
 
     for (auto it = m_keyboards.begin(); it != m_keyboards.end();) {
         auto* const keyboard = *it;
@@ -167,18 +168,34 @@ bool HyprDevices::updateLastIpcObject(const QJsonObject& object) {
     for (const auto& o : val) {
         const auto obj = o.toObject();
         const auto addr = obj.value(u"address"_s).toString();
+        const auto isMain = obj.value(u"main"_s).toBool();
+        const auto isFcitx = obj.value(u"name"_s).toString().startsWith(u"hl-virtual-keyboard-fcitx5"_s);
+        fcitxIsMain |= isMain && isFcitx;
 
         auto it = std::ranges::find_if(m_keyboards, [addr](const HyprKeyboard* kb) {
             return kb->address() == addr;
         });
 
         if (it != m_keyboards.end()) {
-            dirty |= (*it)->updateLastIpcObject(obj);
+            auto* const keyboard = *it;
+            const auto previousKeymap = keyboard->activeKeymap();
+            dirty |= keyboard->updateLastIpcObject(obj);
+            const auto keymap = keyboard->activeKeymap();
+            if (!isFcitx && !previousKeymap.isEmpty() && !keymap.isEmpty() && previousKeymap != keymap) {
+                auto& change = isMain ? mainKeymapChange : otherKeymapChange;
+                if (change.isEmpty())
+                    change = keymap;
+            }
         } else {
             dirty = true;
             m_keyboards << new HyprKeyboard(obj, this);
         }
     }
+
+    // Fcitx can hold the main flag and restore its own keymap when focus changes.
+    const auto& keymapChange = fcitxIsMain ? otherKeymapChange : mainKeymapChange;
+    if (!keymapChange.isEmpty())
+        toastKbLayout(keymapChange);
 
     if (dirty) {
         emit keyboardsChanged();
