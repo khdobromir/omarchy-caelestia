@@ -50,3 +50,28 @@ luac -p "$bindings"
 printf '%s\n' '-- user edit' | tee -a "$bindings" >> "$tmp/original"
 python3 "$repo/omarchy/scripts/bindings.py" remove "$bindings"
 cmp "$bindings" "$tmp/original"
+
+mkdir "$tmp/omarchy-caelestia"
+XDG_RUNTIME_DIR="$tmp" HYPRLAND_INSTANCE_SIGNATURE=fixture lua - "$repo/omarchy/scripts/hypr-geometry.lua" <<'LUA'
+local config, rules = nil, {}
+hl = {
+    config = function(values) config = values end,
+    workspace_rule = function(rule) rules[rule.workspace] = rule.gaps_out end,
+}
+local geometry = assert(loadfile(arg[1]))
+geometry()
+assert(config == nil)
+local path = os.getenv("XDG_RUNTIME_DIR") .. "/omarchy-caelestia/session"
+local file = assert(io.open(path, "w"))
+file:write("previous:/run/user/1000/wayland-1\n")
+file:close()
+geometry()
+assert(config == nil)
+file = assert(io.open(path, "w"))
+file:write("fixture:/run/user/1000/wayland-1\n")
+file:close()
+geometry()
+assert(config.decoration.rounding == 15 and config.decoration.rounding_power == 2)
+assert(config.general.border_size == 1 and config.general.gaps_in == 5 and config.general.gaps_out == 10)
+assert(rules["w[tv1]s[false]"] == 20 and rules["f[1]s[false]"] == 20)
+LUA

@@ -100,6 +100,7 @@ lib="$release/lib/caelestia"
 [[ -f "$release/etc/xdg/quickshell/caelestia/shell.qml" &&
    -x "$lib/version" && -d "$release/lib/qt6/qml/Caelestia" ]] || die "Staged build is incomplete."
 install -m 755 "$repo/omarchy/scripts/caelestia-toggle.sh" "$lib/omarchy-caelestia-toggle"
+install -m 644 "$repo/omarchy/scripts/hypr-geometry.lua" "$lib/hypr-geometry.lua"
 install -m 755 "$repo/omarchy/hooks/theme-set-caelestia.sh" "$lib/omarchy-theme-sync"
 touch "$release/.omarchy-caelestia-managed"
 

@@ -24,6 +24,8 @@ This stages a Release build in the local data directory, adds a backed-up block 
 
 The supervisor waits for Omarchy IPC and the Caelestia bar before hiding the Omarchy bar. It restores the bar on exit and after a Caelestia crash if it was visible before activation. A subsequent controller invocation recovers the bar after an interrupted supervisor. The log lives at `${XDG_STATE_HOME:-~/.local/state}/omarchy-caelestia/caelestia.log`.
 
+While Caelestia is active, a session-scoped Hyprland override uses the upstream window radius, border width and gaps, including the larger outer gap for a single window. Stopping Caelestia reloads Omarchy's own geometry settings.
+
 ## Themes, wallpaper and system functions
 
 The integration watches Omarchy's active theme and background. It converts the Omarchy palette to Caelestia's color roles and tracks Omarchy's resolved background path for Caelestia. The desktop layer remains transparent so Omarchy can render both static and video backgrounds. Selecting a wallpaper in Caelestia invokes Omarchy's background switcher.
