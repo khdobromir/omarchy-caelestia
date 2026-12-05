@@ -59,7 +59,7 @@ Singleton {
         interval: 1000
         onTriggered: storage.setText(JSON.stringify(root.notClosed.map(n => ({
                     time: n.time,
-                    id: n.id,
+                    notificationId: n.notificationId,
                     summary: n.summary,
                     body: n.body,
                     appIcon: n.appIcon,
@@ -81,27 +81,23 @@ Singleton {
         reloadableId: "notifs"
     }
 
-    LazyLoader {
-        active: !Omarchy.active
+    NotificationServer {
+        keepOnReload: false
+        actionsSupported: true
+        bodyHyperlinksSupported: true
+        bodyImagesSupported: true
+        bodyMarkupSupported: true
+        imageSupported: true
+        persistenceSupported: true
 
-        NotificationServer {
-            keepOnReload: false
-            actionsSupported: true
-            bodyHyperlinksSupported: true
-            bodyImagesSupported: true
-            bodyMarkupSupported: true
-            imageSupported: true
-            persistenceSupported: true
+        onNotification: notif => {
+            notif.tracked = true;
 
-            onNotification: notif => {
-                notif.tracked = true;
-
-                const comp = notifComp.createObject(root, {
-                    popup: root.shouldShowPopup(),
-                    notification: notif
-                });
-                root.list = [comp, ...root.list];
-            }
+            const comp = notifComp.createObject(root, {
+                popup: root.shouldShowPopup(),
+                notification: notif
+            });
+            root.list = [comp, ...root.list];
         }
     }
 
@@ -109,7 +105,7 @@ Singleton {
         id: storage
 
         printErrors: false
-        path: Omarchy.active ? "" : `${Paths.state}/notifs.json`
+        path: `${Paths.state}/notifs.json`
         onLoaded: {
             const data = JSON.parse(text());
             for (const notif of data) {
@@ -126,7 +122,7 @@ Singleton {
             root.loaded = true;
         }
         onLoadFailed: err => {
-            if (!Omarchy.active && err === FileViewError.FileNotFound) {
+            if (err === FileViewError.FileNotFound) {
                 root.loaded = true;
                 Qt.callLater(() => setText("[]"));
             }

@@ -184,6 +184,24 @@ Singleton {
     }
 
     IpcHandler {
+        function adjustVolume(delta: real): void {
+            root.setVolume(Math.min(1, root.volume + delta));
+        }
+
+        function toggleMute(): void {
+            if (root.sink?.audio)
+                root.sink.audio.muted = !root.muted;
+        }
+
+        function toggleMicMute(): void {
+            if (root.source?.audio) {
+                const mute = !root.sourceMuted;
+                root.source.audio.muted = mute;
+                if (Omarchy.active)
+                    Quickshell.execDetached(["omarchy-brightness-keyboard-mute", mute ? "on" : "off"]);
+            }
+        }
+
         function cycleOutput(): void {
             root.cycleNextAudioOutput();
         }

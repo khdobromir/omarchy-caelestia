@@ -1,6 +1,6 @@
 # Omarchy + Caelestia
 
-Caelestia provides the bar, launcher, dashboard, side panels and desktop effects on Omarchy. Omarchy continues to run its session services, including the lockscreen, notifications, polkit, wallpaper, dock and power management. The integration targets Omarchy 4.6 with Lua-configured Hyprland 0.57 and Quickshell 0.3.2.
+Caelestia provides the bar, launcher, dashboard, side panels, notifications and volume/brightness indicators on Omarchy. Omarchy continues to run its session services, including the lockscreen, polkit, wallpaper and power management. The integration targets Omarchy 4.6 with Lua-configured Hyprland 0.57 and Quickshell 0.3.2.
 
 ## Install
 
@@ -18,11 +18,14 @@ This stages a Release build in the local data directory, adds a backed-up block 
 | --- | --- |
 | Super+Space | Caelestia launcher when ready, Omarchy root menu otherwise |
 | Super+Alt+F12 | Switch between Caelestia and the native Omarchy bar |
+| Super+Shift+Alt+comma | Open or close Caelestia notification history |
+| Super+Shift+comma | Clear Caelestia notification history |
+| Super+Ctrl+Alt+comma | Toggle Caelestia Do Not Disturb |
 | Super+Alt+C | Omarchy capture menu |
 | `omarchy-caelestia-toggle on` or `off` | Select a shell and save the choice for the next login |
 | `omarchy-caelestia-toggle status` | Exit successfully when the managed Caelestia is ready in this session |
 
-The supervisor waits for Omarchy IPC and the Caelestia bar before hiding the Omarchy bar. It restores the bar on exit and after a Caelestia crash if it was visible before activation. A subsequent controller invocation recovers the bar after an interrupted supervisor. The log lives at `${XDG_STATE_HOME:-~/.local/state}/omarchy-caelestia/caelestia.log`.
+Before starting Caelestia the supervisor records and disables the enabled `omarchy.notifications` and `omarchy.dock` plugins. This removes the Omarchy dock's bottom-edge hover area and preserves dock visibility and pinned apps. The supervisor waits for the notification bus name to become free, then checks that the new Caelestia process owns it and that its bar is ready. If Quickshell keeps the name after the plugin unloads, the supervisor verifies the owner PID and lock state before invoking Omarchy’s native shell restart. The restart briefly refreshes the wallpaper, bar and shell services. A locked or indeterminate session, or another daemon owning the name, aborts the handoff. Failed startup, shutdown and shell crashes restore the previous plugin and bar state. A subsequent controller invocation retries interrupted cleanup. The log lives at `${XDG_STATE_HOME:-~/.local/state}/omarchy-caelestia/caelestia.log`.
 
 While Caelestia is active, a session-scoped Hyprland override uses the upstream window radius, border width and gaps, including the larger outer gap for a single window. Stopping Caelestia reloads Omarchy's own geometry settings.
 
@@ -30,7 +33,11 @@ While Caelestia is active, a session-scoped Hyprland override uses the upstream 
 
 The integration watches Omarchy's active theme and background. It converts the Omarchy palette to Caelestia's color roles and tracks Omarchy's resolved background path for Caelestia. The desktop layer remains transparent so Omarchy can render both static and video backgrounds. Selecting a wallpaper in Caelestia invokes Omarchy's background switcher.
 
-Volume and brightness retain the native Omarchy OSD and keys. Caelestia displays status icons from Quickshell's SystemTray model. The sidebar opens Omarchy's notification history, and the utilities toggle uses Omarchy's do-not-disturb state. The existing generic third-party widget menu can still open panels exposed by Omarchy.
+While Caelestia is active, the volume, speaker mute, microphone mute and display brightness keys drive its OSD. Volume and brightness step by 5 percentage points, Alt selects 1 point, and brightness uses 1-point steps near the minimum. Shift+brightness selects 1% or 100% on the focused monitor. Stopping the profile restores the original keybindings and OSD.
+
+Both `notify-send` and `omarchy-notification-send` use the Caelestia cards. The right sidebar shows Caelestia's own history. Do Not Disturb suppresses popups while retaining history. Standard application action buttons work with live senders. Omarchy-specific `--exec` and `--action` hints require the native Omarchy server. The two shells keep separate histories.
+
+Caelestia displays status icons from Quickshell's SystemTray model. The existing generic third-party widget menu can still open panels exposed by Omarchy.
 
 Override a widget icon with a Material Symbols name in `~/.config/caelestia/omarchy-plugins.json`, for example `{"icons":{"example.widget":"extension"}}`.
 

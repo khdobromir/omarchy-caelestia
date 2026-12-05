@@ -118,6 +118,16 @@ Singleton {
             return root.getMonitor(query)?.brightness ?? -1;
         }
 
+        function step(up: bool, precise: bool): void {
+            const monitor = root.getMonitor("active");
+            if (!monitor)
+                return;
+            const percent = Math.round(monitor.brightness * 100);
+            const smallStep = precise || (up ? percent < 5 : percent <= 5);
+            const delta = smallStep ? 1 : 5;
+            monitor.setBrightness(Math.max(1, percent + (up ? delta : -delta)) / 100);
+        }
+
         function set(value: string): string {
             return setFor("active", value);
         }

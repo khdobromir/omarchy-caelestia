@@ -34,6 +34,51 @@ restore_bar() {
     omarchy toggle bar off && [[ ! -e "$bar_flag" ]] && rm -f -- "$bar_restore"
 }
 
+managed_plugins=(omarchy.notifications omarchy.dock)
+
+disable_plugins() {
+    local plugins plugin enabled
+    plugins=$(omarchy plugin list --json) || return 1
+    for plugin in "${managed_plugins[@]}"; do
+        enabled=$(jq -er --arg id "$plugin" '.[] | select(.id == $id) | .enabled | booleans | tostring' <<<"$plugins") || return 1
+        if [[ $enabled == true ]]; then
+            touch "$state/restore-$plugin" && omarchy plugin disable "$plugin" || return 1
+        fi
+    done
+}
+
+notification_bus() {
+    busctl --user --timeout=1s call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus "$1" s org.freedesktop.Notifications
+}
+
+wait_for_release() {
+    local deadline=$((SECONDS + $1))
+    until [[ $(notification_bus NameHasOwner) == "b false" ]]; do
+        (( SECONDS < deadline )) || return 1
+        sleep .15
+    done
+}
+
+release_notifications() {
+    wait_for_release 1 && return
+    local owner lock_status=0
+    owner=$(notification_bus GetConnectionUnixProcessID) || return 1
+    quickshell list -p "${OMARCHY_PATH:?}/shell" --json |
+        jq -e --arg owner "$owner" 'length == 1 and ("u " + (.[0].pid|tostring)) == $owner' >/dev/null ||
+        die "Another notification daemon owns org.freedesktop.Notifications."
+    omarchy-hyprland-session-locked || lock_status=$?
+    if [[ $lock_status != 1 ]] || ! omarchy-shell lock status |
+        jq -e '(.locked == false and .requested == false and .pending == false and .sessionLocked == false and .secure == false)' >/dev/null; then
+        die "Cannot restart Omarchy without a confirmed unlocked session."
+    fi
+
+    # Quickshell retains the bus name for its process lifetime. Omarchy's
+    # restart waits for a new notification owner, so let Caelestia claim it.
+    omarchy restart shell 8>&- &
+    restart_pid=$!
+    wait_for_release 35 || die "Omarchy did not release org.freedesktop.Notifications."
+}
+
 reload_geometry() {
     local errors
     hyprctl reload config-only | grep -Fxq ok || return 1
@@ -64,10 +109,27 @@ restore_geometry() {
 }
 
 restore_desktop() {
-    local result=0
+    local result=0 plugin
+    for plugin in "${managed_plugins[@]}"; do
+        [[ -f "$state/restore-$plugin" ]] || continue
+        omarchy plugin enable "$plugin" && rm -- "$state/restore-$plugin" || result=1
+    done
     restore_geometry || result=$?
     restore_bar || result=$?
     return "$result"
+}
+
+cleanup_supervisor() {
+    rm -f -- "$runtime/ready"
+    if [[ -n ${child:-} ]]; then
+        kill -TERM "$child" 2>/dev/null || true
+        wait "$child" || true
+    fi
+    if [[ -n ${restart_pid:-} ]]; then
+        wait "$restart_pid" || true
+    fi
+    rm -f -- "$runtime/session" "$runtime/pid"
+    restore_desktop
 }
 
 supervise() {
@@ -77,8 +139,8 @@ supervise() {
     rm -f -- "$runtime/ready"
     printf '%s\n' "$session" > "$runtime/session"
     touch "$runtime/attempted"
-    trap 'rm -f -- "$runtime/ready" "$runtime/session" "$runtime/pid"; restore_desktop' EXIT
-    trap 'if [[ -n ${child:-} ]]; then kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; fi; exit 0' HUP INT TERM
+    trap cleanup_supervisor EXIT
+    trap 'exit 1' HUP INT TERM
     restore_bar
     [[ -f "$shell" ]] || die "Caelestia is not installed."
     local deadline=$((SECONDS + 15)) ready
@@ -86,6 +148,8 @@ supervise() {
         (( SECONDS < deadline )) || die "Omarchy shell IPC is unavailable."
         sleep .25
     done
+    disable_plugins || die "Failed to suspend the Omarchy plugins."
+    release_notifications
     local library="$prefix/lib/caelestia" imports="$prefix/lib/qt6/qml"
     mkdir -p -- "$state/wallpaper" "$state_home/caelestia"
     # The AUR M3Shapes plugin's RUNPATH misses the library beside it.
@@ -98,7 +162,12 @@ supervise() {
     deadline=$((SECONDS + 15))
     while kill -0 "$child" 2>/dev/null && (( SECONDS < deadline )); do
         ready=$(timeout 1s quickshell ipc --pid "$child" call desktop ready 2>/dev/null) || ready=
-        if [[ "$ready" == true ]] && kill -0 "$child" 2>/dev/null; then
+        if [[ "$ready" == true && $(notification_bus GetConnectionUnixProcessID 2>/dev/null) == "u $child" ]] && kill -0 "$child" 2>/dev/null; then
+            if [[ -n ${restart_pid:-} ]]; then
+                wait "$restart_pid" || die "Omarchy shell failed to restart."
+                unset restart_pid
+                [[ $(notification_bus GetConnectionUnixProcessID) == "u $child" ]] || break
+            fi
             if ! apply_geometry; then
                 printf '%s\n' 'Failed to apply the Caelestia Hyprland geometry.' >&2
                 break
@@ -115,9 +184,7 @@ supervise() {
         fi
         sleep .15
     done
-    kill -TERM "$child" 2>/dev/null || true
-    wait "$child" || true
-    die "Caelestia did not expose a ready desktop."
+    die "Caelestia did not expose a ready desktop with ownership of org.freedesktop.Notifications."
 }
 
 runtime_busy() {
@@ -140,13 +207,14 @@ start() {
     [[ $running == "[]" ]] || die "Stop the unmanaged Caelestia instance before starting the supervisor."
     rm -f -- "$runtime/ready" "$runtime/attempted"
     setsid -f "$self" supervise 9>&- >"$state/caelestia.log" 2>&1 </dev/null
-    local deadline=$((SECONDS + 35))
+    local deadline=$((SECONDS + 150))
     while (( SECONDS < deadline )); do
         if [[ -f "$runtime/ready" ]] && owned_session && runtime_busy; then
             return 0
         fi
         sleep .15
         if [[ -f "$runtime/attempted" ]] && ! runtime_busy; then
+            tail -n 1 "$state/caelestia.log" >&2
             die "Caelestia failed to start. See $state/caelestia.log"
         fi
     done

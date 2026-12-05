@@ -2,7 +2,7 @@
 set -euo pipefail
 
 missing=()
-for command in cmake ninja c++ pkg-config quickshell hyprctl omarchy omarchy-shell python3 jq flock setsid luac; do
+for command in cmake ninja c++ pkg-config quickshell hyprctl omarchy omarchy-shell python3 jq busctl flock setsid luac; do
     command -v "$command" >/dev/null || missing+=("$command")
 done
 if command -v pkg-config >/dev/null; then

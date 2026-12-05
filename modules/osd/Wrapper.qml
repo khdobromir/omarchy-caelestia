@@ -50,26 +50,22 @@ Item {
 
     Connections {
         function onMutedChanged(): void {
-            if (!Omarchy.active)
-                root.show();
+            root.show();
             root.muted = Audio.muted;
         }
 
         function onVolumeChanged(): void {
-            if (!Omarchy.active)
-                root.show();
+            root.show();
             root.volume = Audio.volume;
         }
 
         function onSourceMutedChanged(): void {
-            if (!Omarchy.active)
-                root.show();
+            root.show();
             root.sourceMuted = Audio.sourceMuted;
         }
 
         function onSourceVolumeChanged(): void {
-            if (!Omarchy.active)
-                root.show();
+            root.show();
             root.sourceVolume = Audio.sourceVolume;
         }
 
@@ -78,8 +74,7 @@ Item {
 
     Connections {
         function onBrightnessChanged(): void {
-            if (!Omarchy.active)
-                root.show();
+            root.show();
             root.brightness = root.monitor?.brightness ?? 0;
         }
 
