@@ -22,6 +22,7 @@ CustomMouseArea {
     property bool dashboardShortcutActive
     property bool osdShortcutActive
     property bool utilitiesShortcutActive
+    property bool sidebarShortcutActive
 
     function withinPanelHeight(panel: Item, x: real, y: real): bool {
         const panelY = root.borderThickness + panel.y;
@@ -86,7 +87,7 @@ CustomMouseArea {
             if (Config.bar.showOnHover)
                 bar.isHovered = false;
 
-            if (Config.sidebar.showOnHover)
+            if (Config.sidebar.showOnHover && !sidebarShortcutActive)
                 screenState.sidebar = false;
         }
     }
@@ -184,10 +185,12 @@ CustomMouseArea {
                 const showSidebarHover = x > Math.min(width - Config.border.minThickness, bar.implicitWidth + panels.sidebar.x) && y <= sidebarTriggerY;
                 if (showSidebarHover && !screenState.sidebar) {
                     screenState.sidebar = true;
-                } else {
-                    const inSidebarArea = inRightPanel(panels.sidebar, x, y) || inRightPanel(panels.sessionWrapper, x, y);
+                } else if (!sidebarShortcutActive) {
+                    const inSidebarArea = inRightPanel(panels.sidebar, x, y) || inRightPanel(panels.sessionWrapper, x, y) || inRightPanel(panels.utilities, x, y);
                     if (!inSidebarArea)
                         screenState.sidebar = false;
+                } else if (showSidebarHover) {
+                    sidebarShortcutActive = false;
                 }
             }
 
@@ -306,6 +309,14 @@ CustomMouseArea {
                 // Utilities hidden, clear shortcut flag
                 root.utilitiesShortcutActive = false;
             }
+        }
+
+        function onSidebarChanged() {
+            const x = root.mouseX;
+            const y = root.mouseY;
+            const inSidebarArea = root.containsMouse && (root.inRightPanel(root.panels.sidebar, x, y)
+                || root.inRightPanel(root.panels.sessionWrapper, x, y) || root.inRightPanel(root.panels.utilities, x, y));
+            root.sidebarShortcutActive = root.screenState.sidebar && !inSidebarArea;
         }
 
         target: root.screenState
