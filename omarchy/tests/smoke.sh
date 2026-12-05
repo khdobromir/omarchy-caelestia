@@ -78,6 +78,10 @@ geometry()
 assert(keys["XF86MonBrightnessDown"].options.repeating)
 assert(keys["SHIFT + XF86MonBrightnessDown"].action:match("brightness set 1%%$"))
 assert(keys["XF86AudioMute"].options.repeating == false)
+for _, key in ipairs({ "PRINT", "SUPER + CTRL + ALT + C" }) do
+    assert(keys[key] and keys[key].action:match("picker openFreeze"), key .. " should open Caelestia's picker")
+    assert(keys[key].action:match("omarchy%-capture%-screenshot"), key .. " should fall back to Omarchy")
+end
 assert(config.decoration.rounding == 15 and config.decoration.rounding_power == 2)
 assert(config.general.border_size == 1 and config.general.gaps_in == 5 and config.general.gaps_out == 10)
 assert(rules["w[tv1]s[false]"] == 20 and rules["f[1]s[false]"] == 20)

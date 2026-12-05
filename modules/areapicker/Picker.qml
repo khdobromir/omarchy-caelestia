@@ -9,6 +9,7 @@ import Caelestia.I18n
 import qs.components
 import qs.components.effects
 import qs.services
+import qs.utils
 
 MouseArea {
     id: root
@@ -17,6 +18,15 @@ MouseArea {
     required property ShellScreen screen
 
     property bool onClient
+    property bool captureLiveFrame
+    property bool saving
+    property string capturedPath
+    readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR") || Paths.cache
+    readonly property string tempBase: `${runtime}/caelestia-picker-${Quickshell.processId}-${Date.now()}-${encodeURIComponent(screen.name)}`
+    readonly property url frozenFile: Qt.resolvedUrl(`${tempBase}-frozen.png`)
+    readonly property url croppedFile: Qt.resolvedUrl(`${tempBase}.png`)
+    readonly property bool frozenReady: Omarchy.active ? frozenImage.status === Image.Ready : (screencopy.item?.hasContent ?? false)
+    readonly property bool selectionVisible: loader.freeze ? frozenReady : !loader.capturing || capturedPath !== ""
 
     property real realBorderWidth: onClient ? (Hypr.options["general:border_size"] ?? 1) : 2
     property real realRounding: onClient ? (Hypr.options["decoration:rounding"] ?? 0) : 0
@@ -75,22 +85,57 @@ MouseArea {
                 sy = cy;
                 ex = cx + cw;
                 ey = cy + ch;
-                break;
+                return;
             }
+        }
+        if (onClient) {
+            onClient = false;
+            sx = screen.width / 2 - 100;
+            sy = screen.height / 2 - 100;
+            ex = screen.width / 2 + 100;
+            ey = screen.height / 2 + 100;
         }
     }
 
     function save(): void {
-        const tmpfile = Qt.resolvedUrl(`/tmp/caelestia-picker-${Quickshell.processId}-${Date.now()}.png`);
-        CUtils.saveItem(screencopy, tmpfile, Qt.rect(Math.ceil(rsx), Math.ceil(rsy), Math.floor(sw), Math.floor(sh)), path => {
-            if (root.loader.clipboardOnly) {
-                Quickshell.execDetached(["sh", "-c", "wl-copy --type image/png < " + path]);
-                Quickshell.execDetached(["notify-send", "-a", "caelestia-cli", "-i", path, Tr.tr("Screenshot taken"), Tr.tr("Screenshot copied to clipboard")]);
-            } else {
-                Quickshell.execDetached(["swappy", "-f", path]);
-            }
+        const left = Math.max(0, Math.ceil(Math.min(sx, ex)));
+        const top = Math.max(0, Math.ceil(Math.min(sy, ey)));
+        const right = Math.min(screen.width, Math.floor(Math.max(sx, ex)));
+        const bottom = Math.min(screen.height, Math.floor(Math.max(sy, ey)));
+        if (right <= left || bottom <= top) {
             closeAnim.start();
-        });
+            return;
+        }
+
+        saving = true;
+        if (Omarchy.active && !loader.freeze) {
+            const geometry = `${screen.x + left},${screen.y + top} ${right - left}x${bottom - top}`;
+            capture.exec(["grim", "-g", geometry, CUtils.toLocalFile(croppedFile)]);
+            return;
+        }
+
+        const source = Omarchy.active ? frozenImage : screencopy.item;
+        CUtils.saveItem(source, croppedFile, Qt.rect(left, top, right - left, bottom - top), path => {
+            root.capturedPath = path;
+            closeAnim.start();
+        }, () => root.captureFailed());
+    }
+
+    function captureFailed(): void {
+        CUtils.deleteFile(croppedFile);
+        Toaster.toast(Tr.tr("Screenshot failed"), Tr.tr("Could not capture the selected area"), "screenshot", Toast.Error);
+        closeAnim.start();
+    }
+
+    function deliver(): void {
+        if (!capturedPath)
+            return;
+        const command = loader.clipboardOnly ? ["bash", "-c",
+            'file=$1; trap \'rm -f -- "$file"\' EXIT; wl-copy --type image/png < "$file" && notify-send -a Caelestia "$2" "$3"',
+            "capture", capturedPath, Tr.tr("Screenshot taken"), Tr.tr("Screenshot copied to clipboard")]
+            : ["bash", "-c", 'file=$1; shift; trap \'rm -f -- "$file"\' EXIT; "$@"', "capture", capturedPath,
+                ...(Omarchy.active ? ["omasnap", "--file", capturedPath] : ["swappy", "-f", capturedPath])];
+        Quickshell.execDetached(command);
     }
 
     onClientsChanged: checkClientRects(mouseX, mouseY)
@@ -104,8 +149,11 @@ MouseArea {
         Hypr.extras.refreshOptions();
 
         // Break binding if frozen
-        if (loader.freeze)
+        if (loader.freeze) {
             clients = clients;
+            if (Omarchy.active)
+                capture.exec(["grim", "-o", screen.name, CUtils.toLocalFile(frozenFile)]);
+        }
 
         opacity = 1;
 
@@ -126,25 +174,31 @@ MouseArea {
         }
     }
 
+    Component.onDestruction: {
+        if (Omarchy.active && loader.freeze)
+            CUtils.deleteFile(frozenFile);
+    }
+
     onPressed: event => {
+        checkClientRects(event.x, event.y);
         ssx = event.x;
         ssy = event.y;
     }
 
     onReleased: {
-        if (closeAnim.running)
+        if (loader.closing || loader.capturing || (loader.freeze && !frozenReady))
             return;
 
-        if (root.loader.freeze) {
+        loader.capturing = true;
+        if (loader.freeze)
             save();
-        } else {
-            overlay.visible = border.visible = false;
-            screencopy.visible = false;
-            screencopy.active = true;
-        }
+        else
+            captureDelay.start();
     }
 
     onPositionChanged: event => {
+        if (loader.capturing || loader.closing)
+            return;
         const x = event.x;
         const y = event.y;
 
@@ -160,7 +214,31 @@ MouseArea {
     }
 
     focus: true
-    Keys.onEscapePressed: closeAnim.start()
+    Keys.onEscapePressed: {
+        if (!loader.closing && !loader.capturing)
+            closeAnim.start();
+    }
+
+    FrameAnimation {
+        id: captureDelay
+
+        // Give the compositor a frame with the selection decoration hidden.
+        onTriggered: {
+            if (currentFrame >= 2) {
+                stop();
+                if (Omarchy.active)
+                    root.save();
+                else
+                    root.captureLiveFrame = true;
+            }
+        }
+    }
+
+    Timer {
+        interval: 3000
+        running: !root.loader.closing && (root.captureLiveFrame || root.loader.freeze) && !root.frozenReady
+        onTriggered: root.captureFailed()
+    }
 
     SequentialAnimation {
         id: closeAnim
@@ -193,6 +271,9 @@ MouseArea {
                 to: root.screen.height
             }
         }
+        ScriptAction {
+            script: root.deliver()
+        }
         PropertyAction {
             target: root.loader
             property: "activeAsync"
@@ -205,8 +286,10 @@ MouseArea {
         command: ["hyprctl", "cursorpos", "-j"]
         stdout: StdioCollector {
             onStreamFinished: {
-                const pos = JSON.parse(text);
-                root.checkClientRects(pos.x - root.screen.x, pos.y - root.screen.y);
+                if (text.trim().startsWith("{") && !root.loader.capturing) {
+                    const pos = JSON.parse(text);
+                    root.checkClientRects(pos.x - root.screen.x, pos.y - root.screen.y);
+                }
             }
         }
     }
@@ -217,17 +300,47 @@ MouseArea {
         asynchronous: true
         anchors.fill: parent
 
-        active: root.loader.freeze
+        active: !Omarchy.active && (root.loader.freeze || root.captureLiveFrame)
+        visible: root.loader.freeze
 
         sourceComponent: ScreencopyView {
             captureSource: root.screen
+            live: false
 
             onHasContentChanged: {
-                if (hasContent && !root.loader.freeze) {
-                    overlay.visible = border.visible = true;
+                if (hasContent && root.captureLiveFrame && !root.loader.closing && !root.saving)
                     root.save();
-                }
             }
+        }
+    }
+
+    Process {
+        id: capture
+
+        onExited: code => {
+            if (root.loader.closing)
+                return;
+            if (code !== 0) {
+                root.captureFailed();
+            } else if (root.loader.freeze) {
+                frozenImage.source = root.frozenFile;
+            } else {
+                root.capturedPath = CUtils.toLocalFile(root.croppedFile);
+                closeAnim.start();
+            }
+        }
+    }
+
+    Image {
+        id: frozenImage
+
+        anchors.fill: parent
+        asynchronous: true
+        cache: false
+        visible: status === Image.Ready
+        onStatusChanged: {
+            if (status === Image.Error && !root.loader.closing)
+                root.captureFailed();
         }
     }
 
@@ -235,6 +348,7 @@ MouseArea {
         id: overlay
 
         anchors.fill: parent
+        visible: root.selectionVisible
         color: Colours.palette.m3secondaryContainer
         opacity: 0.3
 
@@ -266,6 +380,7 @@ MouseArea {
     Rectangle {
         id: border
 
+        visible: root.selectionVisible
         color: "transparent"
         radius: root.realRounding > 0 ? root.realRounding + root.realBorderWidth : 0
         border.width: root.realBorderWidth

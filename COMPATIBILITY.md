@@ -1,0 +1,31 @@
+# Совместимость с Omarchy
+
+## Исходное окружение этапа 4
+
+Пакеты сверены в локальной системе 6 декабря 2026 года. Результаты испытаний по этапам приводятся отдельно.
+
+| Компонент | Установленная версия |
+| --- | --- |
+| Omarchy | `omarchy-dev 4.6.0.r8899.g8b52200-1` |
+| Hyprland | `0.57.2-12` |
+| Quickshell | `0.3.2.r7.g2b4501a-15` |
+| Qt Base и Wayland | `6.12.1-1` |
+| Omasnap | `1.27.0-1` |
+| GPU Screen Recorder | `6.2.1-1` |
+
+## Системные интерфейсы
+
+| Функция | Контракт установленной версии |
+| --- | --- |
+| Профиль сеанса | Hyprland Lua `o.rebind`, пользовательские toggles, IPC Quickshell; Omarchy bar, dock и notifications управляются собственными командами Omarchy. |
+| Захват | `omarchy capture screenshot` делегирует Omasnap; `omasnap --file PATH` открывает готовое изображение для редактирования и вывода. `omarchy capture text` и `omarchy capture qr` используют собственный захват и передают результат в буфер. |
+| Запись | `omarchy capture screenrecording --status`, `--stop-recording`, `--fullscreen`, `--with-desktop-audio`, `--with-microphone-audio`. Штатная команда сериализует запуск и управляет выбранным backend. `OMARCHY_SCREENRECORD_DIR` переопределяет каталог. |
+| Idle | `omarchy toggle idle stay-awake` и `allow-idle`. Служба `omarchy.idle` наблюдает `~/.local/state/omarchy/indicators/stay-awake`. |
+| Буфер | `omarchy.clipboard` хранит `~/.local/state/omarchy/clipboard-history.json` и изображения в `omarchy/clipboard-images` под каталогом XDG state. Штатный плагин владеет писателями и фильтрацией чувствительных записей. |
+| Меню | `omarchy-menu summon ROUTE`, системный `default/omarchy/omarchy-menu.jsonc` и пользовательский `extensions/omarchy-menu.jsonc`. Плагин объединяет каталоги, вычисляет guards и вызывает динамические providers. |
+| Темы и обои | `omarchy theme list --folders`, `omarchy theme set`, состояние `~/.local/state/omarchy/current` и хук `theme-set`. Переопределения темы берутся из `~/.config/omarchy/themes`. |
+| Обновление | `omarchy-update` вызывает `omarchy-hook post-update` после пакетов, миграций и перезапуска сервисов, перед mise и AUR. Поддерживаемое место расширения — `~/.config/omarchy/hooks/post-update.d/`. |
+
+## Проверки этапа 4.1
+
+Изолированный Sway с программным рендером, Quickshell `0.3.2.r7.g2b4501a-15`, Qt `6.12.1`, `grim 1.5.0` и `omasnap 1.27.0`. Профиль проверен через Lua и изолированные тесты жизненного цикла. В рабочем Hyprland 0.57.2 проверены оба хоткея, выбор окна, Escape и штатный запуск Omasnap после выключения Caelestia. Штатные команды OCR и QR сверены по исходникам, распознавание отдельно не прогонялось.

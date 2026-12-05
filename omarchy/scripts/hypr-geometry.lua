@@ -20,6 +20,10 @@ o.rebind("SUPER + SHIFT + ALT + comma", "Notification history", ipc .. "drawers 
 o.rebind("SUPER + SHIFT + comma", "Clear notifications", ipc .. "notifs clear")
 o.rebind("SUPER + CTRL + ALT + comma", "Toggle do not disturb", ipc .. "notifs toggleDnd")
 
+local screenshot = 'command -v grim >/dev/null && command -v omasnap >/dev/null && ' .. ipc .. 'picker openFreeze || omarchy-capture-screenshot'
+o.rebind("PRINT", "Screenshot", screenshot)
+o.rebind("SUPER + CTRL + ALT + C", "Screenshot", screenshot)
+
 local function media(keys, label, action, repeating)
     o.rebind(keys, label, ipc .. action, { locked = true, repeating = repeating })
 end
