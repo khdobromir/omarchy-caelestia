@@ -18,6 +18,8 @@ Variants {
         readonly property bool paintsWallpaper: !Omarchy.active && contentItem.Config.background.wallpaperEnabled
 
         screen: modelData
+        // Keep the surface through the visualiser's fade-out.
+        visible: paintsWallpaper || clockLoader.active || contentItem.Config.background.visualiser.enabled || visualiser.opacity > 0
         name: "background"
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: paintsWallpaper ? WlrLayer.Background : WlrLayer.Bottom
@@ -52,6 +54,8 @@ Variants {
             }
 
             Visualiser {
+                id: visualiser
+
                 anchors.fill: parent
                 screen: win.modelData
                 wallpaper: wallpaper
