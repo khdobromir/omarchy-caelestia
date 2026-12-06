@@ -36,7 +36,7 @@ StyledListView {
         if (text.startsWith(prefix)) {
             if (Omarchy.active && (text === `${prefix}omarchy` || text.startsWith(`${prefix}omarchy `)))
                 return "omarchy";
-            for (const action of ["calc", "scheme", "variant"])
+            for (const action of (Omarchy.active ? ["calc", "scheme"] : ["calc", "scheme", "variant"]))
                 if (text.startsWith(`${prefix}${action} `))
                     return action;
 
@@ -284,7 +284,7 @@ StyledListView {
         id: schemeItem
 
         SchemeItem {
-            list: root
+            onActivated: modelData?.onClicked(root)
         }
     }
 

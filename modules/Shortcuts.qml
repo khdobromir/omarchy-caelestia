@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Caelestia
+import Caelestia.Config
 import qs.components.misc
 import qs.services
 import qs.modules.nexus
@@ -109,6 +110,17 @@ Scope {
     }
 
     IpcHandler {
+        function schemes(): bool {
+            const screenState = ShellState.forActive();
+            if (!screenState || !GlobalConfig.launcher.enabled)
+                return false;
+            if (!root.hasFullscreen) {
+                screenState.launcherPreset = `${GlobalConfig.launcher.actionPrefix}scheme `;
+                screenState.launcher = true;
+            }
+            return true;
+        }
+
         function toggle(drawer: string): void {
             const screenState = ShellState.forActive();
             if (!screenState)

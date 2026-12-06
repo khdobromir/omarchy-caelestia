@@ -85,6 +85,10 @@ end
 local clipboard = keys["SUPER + CTRL + V"]
 assert(clipboard and clipboard.action:match("clipboard toggle") and clipboard.action:match("omarchy%.clipboard"),
     "The clipboard key should reach Caelestia with a native fallback")
+local themes = keys["SUPER + SHIFT + CTRL + SPACE"]
+assert(themes and themes.action:match("drawers schemes") and themes.action:match("omarchy%-menu toggle theme"),
+    "The theme key should reach the Caelestia Scheme Picker with a native fallback")
+assert(not themes.action:match("^%s*%["), "Hyprland parses leading brackets as window rules")
 assert(config.decoration.rounding == 15 and config.decoration.rounding_power == 2)
 assert(config.general.border_size == 1 and config.general.gaps_in == 5 and config.general.gaps_out == 10)
 assert(rules["w[tv1]s[false]"] == 20 and rules["f[1]s[false]"] == 20)

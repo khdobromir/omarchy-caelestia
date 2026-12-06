@@ -48,6 +48,15 @@ Item {
     SearchBar {
         id: search
 
+        function applyPreset(): void {
+            if (root.screenState.launcherPreset) {
+                text = root.screenState.launcherPreset;
+                cursorPosition = text.length;
+                root.screenState.launcherPreset = "";
+                forceActiveFocus();
+            }
+        }
+
         objectName: "launcherSearch"
 
         anchors.left: parent.left
@@ -107,9 +116,16 @@ Item {
             }
         }
 
-        Component.onCompleted: forceActiveFocus()
+        Component.onCompleted: {
+            applyPreset();
+            forceActiveFocus();
+        }
 
         Connections {
+            function onLauncherPresetChanged(): void {
+                search.applyPreset();
+            }
+
             function onLauncherChanged(): void {
                 if (!root.screenState.launcher)
                     search.text = "";

@@ -24,6 +24,8 @@ local screenshot = 'command -v grim >/dev/null && command -v omasnap >/dev/null 
 o.rebind("PRINT", "Screenshot", screenshot)
 o.rebind("SUPER + CTRL + ALT + C", "Screenshot", screenshot)
 o.rebind("SUPER + CTRL + V", "Clipboard manager", ipc .. "clipboard toggle || omarchy-shell shell toggle omarchy.clipboard")
+o.rebind("SUPER + SHIFT + CTRL + SPACE", "Theme menu",
+    'test "$(timeout 2s ' .. ipc .. 'drawers schemes)" = true || omarchy-menu toggle theme')
 
 local function media(keys, label, action, repeating)
     o.rebind(keys, label, ipc .. action, { locked = true, repeating = repeating })

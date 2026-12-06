@@ -29,6 +29,7 @@ Searcher {
             if (Omarchy.active) {
                 actions.push({name: "Clipboard history", description: "Search saved clipboard entries", icon: "content_paste", command: ["omarchyClipboard"]});
                 actions.push({name: "Omarchy", description: "Search system functions", icon: "settings", command: ["autocomplete", "omarchy"]});
+                return actions.filter(a => a.command?.[0] !== "setMode" && !(a.command?.[0] === "autocomplete" && a.command[1] === "variant"));
             }
             return actions;
         }

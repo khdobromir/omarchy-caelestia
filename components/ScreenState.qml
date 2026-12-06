@@ -11,6 +11,7 @@ PersistentProperties {
     property bool dashboard
     property bool utilities
     property bool sidebar
+    property string launcherPreset
 
     // Dashboard state
     property int dashboardTab

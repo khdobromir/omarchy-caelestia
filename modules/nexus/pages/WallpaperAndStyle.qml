@@ -14,6 +14,8 @@ import qs.modules.nexus.common
 PageBase {
     id: root
 
+    readonly property bool showWallpaperPreview: Omarchy.active || Config.background.wallpaperEnabled
+
     title: Tr.tr("Wallpaper & style")
 
     ColumnLayout {
@@ -41,7 +43,7 @@ PageBase {
 
             Loader {
                 anchors.centerIn: parent
-                opacity: Config.background.wallpaperEnabled ? 0 : 1
+                opacity: root.showWallpaperPreview ? 0 : 1
                 active: opacity > 0
 
                 sourceComponent: ColumnLayout {
@@ -71,7 +73,7 @@ PageBase {
 
             Item {
                 anchors.fill: parent
-                opacity: Config.background.wallpaperEnabled ? 1 : 0
+                opacity: root.showWallpaperPreview ? 1 : 0
 
                 Behavior on opacity {
                     Anim {
@@ -154,7 +156,7 @@ PageBase {
                 type: IconTextButton.Tonal
                 horizontalPadding: Tokens.padding.extraLarge
                 verticalPadding: Tokens.padding.medium
-                disabled: !Config.background.wallpaperEnabled
+                disabled: !root.showWallpaperPreview
                 onClicked: root.nState.openSubPage(1) // Wallpaper page
             }
 
@@ -173,13 +175,16 @@ PageBase {
 
         ToggleRow {
             first: true
+            visible: !Omarchy.active
             text: Tr.tr("Display wallpaper")
             checked: Config.background.wallpaperEnabled
             onToggled: GlobalConfig.background.wallpaperEnabled = checked
         }
 
         ToggleRow {
-            Layout.topMargin: Tokens.spacing.extraSmall / 2 - parent.spacing
+            Layout.topMargin: Omarchy.active ? 0 : Tokens.spacing.extraSmall / 2 - parent.spacing
+            first: Omarchy.active
+            last: Omarchy.active
 
             text: Tr.tr("Transparency")
             // TRANSLATORS: %1/%2 = opacity values from 0 to 1 for the base surface and layered surfaces
@@ -192,6 +197,7 @@ PageBase {
             Layout.topMargin: Tokens.spacing.extraSmall / 2 - parent.spacing
 
             last: true
+            visible: !Omarchy.active
             text: Tr.tr("Dark theme")
             checked: !Colours.light
             onToggled: Colours.setMode(checked ? "dark" : "light")

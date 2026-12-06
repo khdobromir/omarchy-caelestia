@@ -1,5 +1,6 @@
 import QtQuick
 import Caelestia.Config
+import Caelestia.I18n
 import qs.components
 import qs.services
 import qs.modules.launcher.services
@@ -8,7 +9,8 @@ Item {
     id: root
 
     required property Schemes.Scheme modelData
-    required property var list
+
+    signal activated
 
     implicitHeight: Tokens.sizes.launcher.itemHeight
 
@@ -17,7 +19,8 @@ Item {
 
     StateLayer {
         radius: Tokens.rounding.large
-        onClicked: root.modelData?.onClicked(root.list)
+        disabled: Schemes.applying
+        onClicked: root.activated()
     }
 
     Item {
@@ -32,9 +35,9 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
 
             border.width: 1
-            border.color: Qt.alpha(`#${root.modelData?.colours?.outline}`, 0.5)
+            border.color: Qt.alpha(root.modelData?.colours ? `#${root.modelData.colours.outline}` : Colours.palette.m3outline, 0.5)
 
-            color: `#${root.modelData?.colours?.surface}`
+            color: root.modelData?.colours ? `#${root.modelData.colours.surface}` : Colours.palette.m3surfaceVariant
             radius: Tokens.rounding.full
             implicitWidth: parent.height * 0.8
             implicitHeight: parent.height * 0.8
@@ -53,7 +56,7 @@ Item {
                     anchors.right: parent.right
 
                     implicitWidth: preview.implicitWidth
-                    color: `#${root.modelData?.colours?.primary}`
+                    color: root.modelData?.colours ? `#${root.modelData.colours.primary}` : Colours.palette.m3outlineVariant
                     radius: Tokens.rounding.full
                 }
             }
@@ -68,12 +71,23 @@ Item {
             spacing: 0
 
             StyledText {
-                text: root.modelData?.flavour ?? ""
+                text: Omarchy.active ? root.modelData?.displayName ?? "" : root.modelData?.flavour ?? ""
+                textFormat: Omarchy.active ? Text.PlainText : Text.AutoText
+                elide: Text.ElideRight
+                width: parent.width
                 font: Tokens.font.body.medium
             }
 
             StyledText {
-                text: root.modelData?.name ?? ""
+                text: {
+                    if (!Omarchy.active)
+                        return root.modelData?.name ?? "";
+                    switch (root.modelData?.mode) {
+                    case "light": return Tr.tr("Light theme");
+                    case "dark": return Tr.tr("Dark theme");
+                    default: return Tr.tr("Preview unavailable");
+                    }
+                }
                 font: Tokens.font.body.small
                 color: Colours.palette.m3outline
 

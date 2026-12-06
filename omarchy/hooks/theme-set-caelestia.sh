@@ -2,16 +2,18 @@
 set -euo pipefail
 
 # Omarchy 4.6 publishes its active theme and background under HOME.
-exec python3 - "$HOME/.local/state/omarchy/current" "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-caelestia" <<'PYTHON'
+exec python3 - "$HOME/.local/state/omarchy/current" "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-caelestia" "$@" <<'PYTHON'
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import tomllib
 from pathlib import Path
 
-current, state = map(Path, sys.argv[1:])
+current, state = map(Path, sys.argv[1:3])
 
 
 def write_if_changed(path, content):
@@ -26,13 +28,6 @@ def write_if_changed(path, content):
             os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
-
-
-try:
-    background = (current / "background").resolve(strict=True)
-except FileNotFoundError:
-    background = None
-write_if_changed(state / "wallpaper/path.txt", f"{background}\n" if background else "")
 
 
 def make_scheme(t, theme_name):
@@ -149,10 +144,71 @@ def make_scheme(t, theme_name):
     }
 
 
+def read_colours(path):
+    with path.open("rb") as file:
+        return tomllib.load(file)
+
+
+def theme_palette(name, user, stock):
+    for theme in (user, stock):
+        palette = theme / "colors.toml"
+        if palette.is_file():
+            return make_scheme(read_colours(palette), name)
+
+    for theme in (user, stock):
+        config = theme / "alacritty.toml"
+        if config.is_file():
+            # The native converter writes colors.toml beside its input.
+            with tempfile.TemporaryDirectory(prefix="caelestia-theme.") as temporary:
+                work = Path(temporary)
+                shutil.copyfile(config, work / config.name)
+                subprocess.run(["omarchy-theme-colors-from-alacritty", temporary], check=True)
+                return make_scheme(read_colours(work / "colors.toml"), name)
+    return {}
+
+
+def catalog():
+    names = subprocess.check_output(["omarchy", "theme", "list", "--folders"], text=True).splitlines()
+    themes = Path(os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy") / "themes"
+    custom = Path.home() / ".config/omarchy/themes"
+    rows = []
+    for name in dict.fromkeys(names):
+        if not name or name.startswith(".") or "/" in name or re.search(r"<[^>]+>", name):
+            continue
+        try:
+            palette = theme_palette(name, custom / name, themes / name)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f"Omarchy theme preview {name!r}: {error}", file=sys.stderr)
+            palette = {}
+        label = name.replace("-", " ").title() if re.fullmatch(r"[a-z0-9-]+", name) else name
+        rows.append({
+            "name": name,
+            "displayName": label,
+            "flavour": "omarchy",
+            "mode": palette.get("mode", ""),
+            "colours": palette.get("colours"),
+        })
+    return rows
+
+
+if sys.argv[3:] == ["--catalog"]:
+    try:
+        print(json.dumps(catalog()))
+    except (OSError, subprocess.SubprocessError) as error:
+        sys.exit(f"Omarchy theme catalogue: {error}")
+    sys.exit(0)
+if sys.argv[3:]:
+    sys.exit("Usage: omarchy-theme-sync [--catalog]")
+
+try:
+    background = (current / "background").resolve(strict=True)
+except FileNotFoundError:
+    background = None
+write_if_changed(state / "wallpaper/path.txt", f"{background}\n" if background else "")
+
 try:
     name = (current / "theme.name").read_text().strip()
-    with (current / "theme/colors.toml").open("rb") as file:
-        scheme = make_scheme(tomllib.load(file), name)
+    scheme = make_scheme(read_colours(current / "theme/colors.toml"), name)
 except (OSError, ValueError) as error:
     sys.exit(f"Omarchy theme sync: {error}")
 write_if_changed(state / "scheme.json", json.dumps(scheme, indent=2))
