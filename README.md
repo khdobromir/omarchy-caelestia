@@ -53,6 +53,8 @@ Keep awake in Utilities controls the same `stay-awake` setting as Omarchy. Chang
 
 Open clipboard history with Super+Ctrl+V or the **Clipboard history** launcher action. Use Up and Down to select, Enter to copy, Ctrl+Delete to remove the selected entry, and Escape to close. Clear history asks for confirmation. The installed extension uses the native Omarchy plugin's history, preview rules and sensitive-copy exclusions. If another clipboard plugin is selected or the extension is unavailable, the shortcut opens the native picker.
 
+Type `>omarchy` in the launcher to browse Omarchy categories, then add a search term to find system functions. The index includes Omarchy's menu translations and user entries from `~/.config/omarchy/extensions/omarchy-menu.jsonc`. Use Up and Down to move and Enter to select. Dynamic lists and rows subject to native visibility, availability or modifier checks continue in the Omarchy menu.
+
 ## Update and uninstall
 
 ```bash

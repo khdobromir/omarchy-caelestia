@@ -26,8 +26,10 @@ Searcher {
         model: {
             const enableDangerous = GlobalConfig.launcher.enableDangerousActions;
             const actions = GlobalConfig.launcher.actions.values.filter(a => a.enabled && (enableDangerous || !a.dangerous));
-            if (Omarchy.active)
+            if (Omarchy.active) {
                 actions.push({name: "Clipboard history", description: "Search saved clipboard entries", icon: "content_paste", command: ["omarchyClipboard"]});
+                actions.push({name: "Omarchy", description: "Search system functions", icon: "settings", command: ["autocomplete", "omarchy"]});
+            }
             return actions;
         }
 

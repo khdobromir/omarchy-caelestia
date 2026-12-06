@@ -46,6 +46,7 @@ Item {
                 id: name
 
                 text: root.modelData?.name ?? ""
+                textFormat: root.modelData?.plainText ? Text.PlainText : Text.AutoText
                 font: Tokens.font.body.medium
             }
 
@@ -53,6 +54,7 @@ Item {
                 id: desc
 
                 text: root.modelData?.desc ?? ""
+                textFormat: root.modelData?.plainText ? Text.PlainText : Text.AutoText
                 font: Tokens.font.body.small
                 color: Colours.palette.m3outline
 

@@ -6,6 +6,7 @@ import Caelestia.Config
 import qs.components
 import qs.components.containers
 import qs.components.controls
+import qs.components.misc
 import qs.services
 import qs.modules.launcher.items
 import qs.modules.launcher.services
@@ -22,13 +23,19 @@ StyledListView {
     readonly property string displayState: stateForText(displayText)
 
     function syncDisplayText(): void {
-        if (screenState.launcher && requestedState === displayState)
+        if (screenState.launcher && delegateState(requestedState) === delegateState(displayState))
             displayText = search.text;
+    }
+
+    function delegateState(mode: string): string {
+        return mode === "omarchy" ? "actions" : mode;
     }
 
     function stateForText(text: string): string {
         const prefix = GlobalConfig.launcher.actionPrefix;
         if (text.startsWith(prefix)) {
+            if (Omarchy.active && (text === `${prefix}omarchy` || text.startsWith(`${prefix}omarchy `)))
+                return "omarchy";
             for (const action of ["calc", "scheme", "variant"])
                 if (text.startsWith(`${prefix}${action} `))
                     return action;
@@ -49,6 +56,8 @@ StyledListView {
             return Schemes.query(text);
         case "variant":
             return M3Variants.query(text);
+        case "omarchy":
+            return OmarchyActions.results(text);
         default:
             return Apps.search(text);
         }
@@ -82,7 +91,7 @@ StyledListView {
         }
     }
 
-    state: screenState.launcher ? requestedState : displayState
+    state: delegateState(screenState.launcher ? requestedState : displayState)
 
     onStateChanged: {
         if (state === "scheme" || state === "variant")
@@ -284,6 +293,14 @@ StyledListView {
 
         VariantItem {
             list: root
+        }
+    }
+
+    Loader {
+        active: root.screenState.launcher && root.requestedState === "omarchy"
+
+        sourceComponent: Ref {
+            service: OmarchyActions
         }
     }
 
