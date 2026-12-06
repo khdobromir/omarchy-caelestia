@@ -72,7 +72,9 @@ StyledRect {
 
                 StyledText {
                     Layout.fillWidth: true
-                    text: Recorder.paused ? Tr.trCtx("Paused", "recorder state") : Recorder.running ? Tr.trCtx("Running...", "recorder state") : Tr.trCtx("Ready", "recorder state")
+                    text: Recorder.paused ? Tr.trCtx("Paused", "recorder state")
+                        : Recorder.running ? (Recorder.canPause ? Tr.trCtx("Running...", "recorder state") : Tr.trCtx("No pause", "recorder state"))
+                        : Tr.trCtx("Ready", "recorder state")
                     color: Colours.palette.m3onSurfaceVariant
                     font: Tokens.font.body.small
                     elide: Text.ElideRight
@@ -81,35 +83,72 @@ StyledRect {
             }
 
             SplitButton {
-                disabled: Recorder.running
+                disabled: Recorder.running || Recorder.busy
+                menuOnTop: Omarchy.active
 
                 active: menuItems.find(m => root.props.recordingMode === m.icon + m.text) ?? menuItems[0]
+                menuItems: Recorder.portal ? selectionModes.concat(omarchySelectionModes)
+                    : Omarchy.active ? fullscreenModes.concat(selectionModes, omarchyFullscreenModes, omarchySelectionModes)
+                    : [fullscreenModes[0], selectionModes[0], fullscreenModes[1], selectionModes[1]]
                 menu.onItemSelected: item => root.props.recordingMode = item.icon + item.text
 
-                menuItems: [
+                readonly property list<MenuItem> fullscreenModes: [
                     MenuItem {
                         icon: "fullscreen"
                         text: Tr.tr("Record fullscreen")
                         activeText: Tr.trCtx("Fullscreen", "recording mode")
-                        onClicked: Recorder.start()
-                    },
-                    MenuItem {
-                        icon: "screenshot_region"
-                        text: Tr.tr("Record region")
-                        activeText: Tr.trCtx("Region", "recording mode")
-                        onClicked: Recorder.start(["-r"])
+                        onClicked: Recorder.start(true, "none")
                     },
                     MenuItem {
                         icon: "select_to_speak"
-                        text: Tr.tr("Record fullscreen with sound")
+                        text: Omarchy.active ? Tr.tr("Fullscreen with desktop audio") : Tr.tr("Record fullscreen with sound")
                         activeText: Tr.trCtx("Fullscreen", "recording mode")
-                        onClicked: Recorder.start(["-s"])
+                        onClicked: Recorder.start(true, "desktop")
+                    }
+                ]
+
+                readonly property list<MenuItem> selectionModes: [
+                    MenuItem {
+                        icon: "screenshot_region"
+                        text: Recorder.portal ? Tr.tr("Choose in screen share dialog") : Omarchy.active ? Tr.tr("Record window or region") : Tr.tr("Record region")
+                        activeText: Omarchy.active ? Tr.trCtx("Select", "recording mode") : Tr.trCtx("Region", "recording mode")
+                        onClicked: Recorder.start(false, "none")
                     },
                     MenuItem {
                         icon: "volume_up"
-                        text: Tr.tr("Record region with sound")
-                        activeText: Tr.trCtx("Region", "recording mode")
-                        onClicked: Recorder.start(["-sr"])
+                        text: Omarchy.active ? Tr.tr("Selection with desktop audio") : Tr.tr("Record region with sound")
+                        activeText: Omarchy.active ? Tr.trCtx("Select", "recording mode") : Tr.trCtx("Region", "recording mode")
+                        onClicked: Recorder.start(false, "desktop")
+                    }
+                ]
+
+                readonly property list<MenuItem> omarchyFullscreenModes: [
+                    MenuItem {
+                        icon: "mic"
+                        text: Tr.tr("Fullscreen with microphone")
+                        activeText: Tr.trCtx("Fullscreen", "recording mode")
+                        onClicked: Recorder.start(true, "microphone")
+                    },
+                    MenuItem {
+                        icon: "graphic_eq"
+                        text: Tr.tr("Fullscreen with desktop audio and microphone")
+                        activeText: Tr.trCtx("Fullscreen", "recording mode")
+                        onClicked: Recorder.start(true, "both")
+                    }
+                ]
+
+                readonly property list<MenuItem> omarchySelectionModes: [
+                    MenuItem {
+                        icon: "mic"
+                        text: Tr.tr("Selection with microphone")
+                        activeText: Tr.trCtx("Select", "recording mode")
+                        onClicked: Recorder.start(false, "microphone")
+                    },
+                    MenuItem {
+                        icon: "graphic_eq"
+                        text: Tr.tr("Selection with desktop audio and microphone")
+                        activeText: Tr.trCtx("Select", "recording mode")
+                        onClicked: Recorder.start(false, "both")
                     }
                 ]
             }
@@ -253,6 +292,7 @@ StyledRect {
                 spacing: Tokens.spacing.extraSmall
 
                 IconButton {
+                    visible: Recorder.canPause
                     shapeMorph: true
                     isRound: true
                     label.animate: true

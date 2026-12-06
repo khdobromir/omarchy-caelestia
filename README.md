@@ -46,7 +46,7 @@ While Caelestia is active, Print and Super+Ctrl+Alt+C freeze the screen and open
 
 Omarchy's capture menu still offers full-screen screenshots, OCR and QR. You can also use `omarchy capture screenshot fullscreen`, `omarchy capture text` and `omarchy capture qr` directly. The native screenshot bindings resume when Caelestia stops.
 
-Caelestia's upstream screen recorder and independent scheme/variant commands require the optional `caelestia` CLI. Omarchy's recording and theme menus are available without it.
+The Screen recorder card in Utilities uses Omarchy's recorder. Choose fullscreen or use Omarchy's picker for a window or region, with no audio, desktop audio, microphone, or both. If `OMARCHY_SCREENRECORD_USE_PORTAL=true`, the card opens the portal's picker. The card detects external recordings and lists the MP4 files in Omarchy's recording directory (`OMARCHY_SCREENRECORD_DIR` or the user's Videos directory). Omarchy's recorder has no pause command. The standalone recorder and independent scheme commands use the optional `caelestia` CLI.
 
 ## Update and uninstall
 

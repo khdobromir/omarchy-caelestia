@@ -64,6 +64,9 @@ MouseArea {
     Elevation {
         id: menu
 
+        // MouseArea.enabled does not disable its children.
+        enabled: root.expanded
+
         x: {
             watcher.transform; // mapToItem is not reactive so this forces updates
             const item = root.attachTo;
