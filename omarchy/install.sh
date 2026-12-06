@@ -28,6 +28,10 @@ done
 (( skip_deps )) || "$repo/omarchy/scripts/install-dependencies.sh"
 [[ -n ${WAYLAND_DISPLAY:-} && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] ||
     die "Run this command inside the Hyprland session."
+mkdir -p -- "$data" "$state/backups" "$(dirname "$controller")"
+exec 9>"$state/operation.lock"
+flock -w 25 9
+
 [[ -f "$bindings" && ! -L "$bindings" ]] || die "Expected a regular bindings file: $bindings"
 [[ ! -L "$prefix" ]] || die "Unexpected installation symlink: $prefix"
 if [[ -e "$prefix" ]]; then
@@ -42,10 +46,6 @@ if [[ -L "$controller" ]]; then
 elif [[ -e "$controller" ]]; then
     die "Controller path already exists: $controller"
 fi
-mkdir -p -- "$data" "$state/backups" "$(dirname "$controller")"
-exec 9>"$state/operation.lock"
-flock -w 25 9
-
 staging=$(mktemp -d "$data/.omarchy-caelestia.XXXXXXXX")
 swapped=0
 old_moved=0
@@ -89,7 +89,10 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
 build="$repo/build/omarchy"
+source_repo="${CAELESTIA_INSTALL_SOURCE:-$repo}"
+revision="${CAELESTIA_INSTALL_REVISION:-$(git -C "$repo" rev-parse --verify HEAD)}"
 cmake -S "$repo" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DGIT_REVISION="$revision" \
     -DENABLE_MODULES='extras;plugin;shell' -DINSTALL_LIBDIR=lib/caelestia \
     -DINSTALL_QMLDIR=lib/qt6/qml -DINSTALL_QSCONFDIR=etc/xdg/quickshell/caelestia
 cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
@@ -100,6 +103,8 @@ lib="$release/lib/caelestia"
 [[ -f "$release/etc/xdg/quickshell/caelestia/shell.qml" &&
    -x "$lib/version" && -d "$release/lib/qt6/qml/Caelestia" ]] || die "Staged build is incomplete."
 install -m 755 "$repo/omarchy/scripts/caelestia-toggle.sh" "$lib/omarchy-caelestia-toggle"
+install -m 755 "$repo/omarchy/scripts/post-update.sh" "$lib/omarchy-caelestia-post-update"
+install -m 755 "$editor" "$lib/omarchy-caelestia-bindings"
 install -m 644 "$repo/omarchy/scripts/hypr-geometry.lua" "$lib/hypr-geometry.lua"
 install -m 755 "$repo/omarchy/hooks/theme-set-caelestia.sh" "$lib/omarchy-theme-sync"
 install -D -m 644 "$repo/omarchy/material/material-theme.py" "$lib/material/material-theme.py"
@@ -108,6 +113,9 @@ install -D -m 644 "$repo/omarchy/clipboard/manifest.json" "$lib/clipboard/manife
 install -m 644 "$repo/omarchy/clipboard/ClipboardBridge.qml" "$lib/clipboard/ClipboardBridge.qml"
 ln -s -- "${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/clipboard" "$lib/clipboard/native"
 touch "$release/.omarchy-caelestia-managed"
+printf '%s\n' "$source_repo" >"$release/.omarchy-caelestia-source"
+"$lib/omarchy-caelestia-post-update" --fingerprint >"$release/.omarchy-caelestia-packages"
+"$lib/omarchy-caelestia-post-update" --verify-libraries "$release/lib/qt6/qml/Caelestia"
 
 cp -p -- "$bindings" "$staging/expected-bindings"
 python3 "$editor" install "$staging/expected-bindings"
@@ -149,6 +157,8 @@ trap - EXIT
 (( ! old_moved )) || rm -rf -- "$previous"
 rm -rf -- "$staging"
 printf 'Caelestia staged at %s\n' "$prefix"
+bash "$prefix/lib/caelestia/omarchy-caelestia-post-update" --register ||
+    printf '%s\n' 'Caelestia could not register its Omarchy post-update hook.' >&2
 if ! bash "$repo/omarchy/clipboard.sh" install; then
     printf '%s\n' 'Caelestia clipboard extension unavailable; the native clipboard picker will be used.' >&2
 fi

@@ -68,6 +68,8 @@ Type `>omarchy` in the launcher to browse Omarchy categories, then add a search 
 
 Update stages the build before stopping a managed Caelestia instance. It preserves the selection and restores the previous build if an active update fails to start. Uninstall removes the managed Lua block and user-local installation while preserving user edits, Caelestia settings, logs and backups.
 
+The managed Omarchy post-update hook queues a compatibility check after `omarchy update` releases its lock, including the later AUR phase. If the installed build needs to be rebuilt, the hook stages a snapshot of the local checkout's committed HEAD. An incompatible build returns control to the native Omarchy profile and leaves the selected profile recorded for a later retry. The check and result are recorded in `${XDG_STATE_HOME:-~/.local/state}/omarchy-caelestia/post-update.log`.
+
 Before downgrading to a revision without the clipboard extension, run `bash omarchy/clipboard.sh uninstall` from the current revision. Omarchy switches back to its built-in plugin and keeps its history.
 
 See [AUDIT.md](AUDIT.md), [ROADMAP.md](ROADMAP.md), [COMPATIBILITY.md](COMPATIBILITY.md) and [BENCHMARKS.md](BENCHMARKS.md) for the environment, current work and test results.

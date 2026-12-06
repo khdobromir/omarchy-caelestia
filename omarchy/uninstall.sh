@@ -43,5 +43,7 @@ fi
 if [[ -L "$controller" && $(readlink -- "$controller") == "$target" ]]; then
     rm -f -- "$controller"
 fi
+post_update="$prefix/lib/caelestia/omarchy-caelestia-post-update"
+[[ ! -x "$post_update" ]] || "$post_update" --unregister
 rm -rf -- "$prefix"
 printf 'Removed Caelestia. Logs, backups and settings are in %s.\n' "$state"

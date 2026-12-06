@@ -23,6 +23,8 @@ def update(path, action):
         raise ValueError(f"Expected a regular Hyprland bindings file: {path}")
     before = path.read_bytes()
     markers = before.count(START.encode()), before.count(END.encode())
+    if action == "check":
+        return markers == (1, 1) and b"\n" + BLOCK in before
     if markers == (0, 0):
         if action == "remove":
             return
@@ -49,6 +51,8 @@ def update(path, action):
 
 
 try:
-    update(Path(sys.argv[2]), sys.argv[1])
+    result = update(Path(sys.argv[2]), sys.argv[1])
+    if sys.argv[1] == "check":
+        sys.exit(0 if result else 1)
 except (OSError, ValueError) as error:
     sys.exit(str(error))

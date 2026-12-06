@@ -257,6 +257,19 @@ case "${1:-toggle}" in
         ;;
     on|off|start|stop|status|toggle)
         require_session
+        if [[ ${CAELESTIA_OPERATION_LOCKED:-} != 1 && -f "$state/post-update.pending" &&
+            -x "$prefix/lib/caelestia/omarchy-caelestia-post-update" ]]; then
+            resume=0
+            case "${1:-toggle}" in
+                start) [[ ! -f "$disabled" ]] || exit 0 ;;
+                on) resume=1 ;;
+                toggle) runtime_busy || resume=1 ;;
+            esac
+            if (( resume )) || [[ ${1:-toggle} == start ]]; then
+                "$prefix/lib/caelestia/omarchy-caelestia-post-update" --resume >>"$state/post-update.log" 2>&1 ||
+                    die "Caelestia compatibility check is pending. See $state/post-update.log"
+            fi
+        fi
         exec 9>"$state/operation.lock"
         [[ ${CAELESTIA_OPERATION_LOCKED:-} == 1 ]] || flock -w 25 9
         ;;
