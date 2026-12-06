@@ -65,7 +65,11 @@ StyledRect {
 
         StyledSwitch {
             checked: IdleInhibitor.enabled
-            onToggled: IdleInhibitor.enabled = checked
+            disabled: IdleInhibitor.pending
+            onToggled: {
+                IdleInhibitor.setEnabled(checked);
+                checked = Qt.binding(() => IdleInhibitor.enabled);
+            }
         }
     }
 

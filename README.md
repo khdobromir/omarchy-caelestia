@@ -48,6 +48,8 @@ Omarchy's capture menu still offers full-screen screenshots, OCR and QR. You can
 
 The Screen recorder card in Utilities uses Omarchy's recorder. Choose fullscreen or use Omarchy's picker for a window or region, with no audio, desktop audio, microphone, or both. If `OMARCHY_SCREENRECORD_USE_PORTAL=true`, the card opens the portal's picker. The card detects external recordings and lists the MP4 files in Omarchy's recording directory (`OMARCHY_SCREENRECORD_DIR` or the user's Videos directory). Omarchy's recorder has no pause command. The standalone recorder and independent scheme commands use the optional `caelestia` CLI.
 
+Keep awake in Utilities controls the same `stay-awake` setting as Omarchy. Changes made in Omarchy or with `omarchy toggle idle stay-awake` and `omarchy toggle idle allow-idle` are reflected in Caelestia. Standalone Caelestia uses its Wayland idle inhibitor.
+
 ## Update and uninstall
 
 ```bash
