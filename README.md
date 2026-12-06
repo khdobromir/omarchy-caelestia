@@ -37,6 +37,8 @@ The integration watches Omarchy's active theme and background. It converts the O
 
 Super+Shift+Ctrl+Space opens the Caelestia Scheme Picker. Type a theme name to filter the catalogue, then use Up, Down and Enter to apply a theme. In Nexus, **Wallpaper & style → Colours** offers the same installed themes and marks the active theme. The swatches are read-only previews. A theme determines its light or dark mode as part of its palette. **Wallpapers** remains available in Nexus when Omarchy renders the background.
 
+With the optional Python package `materialyoucolor` available, open **Colours → Dynamic Material 3**. Choose a mode and variant, then follow the wallpaper or choose a local image to preview. **Save theme** writes a named Omarchy theme. **Apply** creates and selects a generated theme, with a separate option to set the source image as wallpaper. **Restore previous theme** ends wallpaper following. Set `CAELESTIA_MATERIAL_PYTHON` in the shell's environment to use a Python interpreter from a virtual environment.
+
 While Caelestia is active, the volume, speaker mute, microphone mute and display brightness keys drive its OSD. Volume and brightness step by 5 percentage points, Alt selects 1 point, and brightness uses 1-point steps near the minimum. Shift+brightness selects 1% or 100% on the focused monitor. Stopping the profile restores the original keybindings and OSD.
 
 Both `notify-send` and `omarchy-notification-send` use the Caelestia cards. The right sidebar shows Caelestia's own history. Do Not Disturb suppresses popups while retaining history. Standard application action buttons work with live senders. Omarchy-specific `--exec` and `--action` hints require the native Omarchy server. The two shells keep separate histories.

@@ -41,6 +41,14 @@ PageBase {
                     }
                 }
 
+                IconTextButton {
+                    Layout.alignment: Qt.AlignRight
+                    icon: "auto_awesome"
+                    text: Tr.tr("Dynamic Material 3")
+                    type: IconTextButton.Tonal
+                    onClicked: root.nState.openSubPage(4)
+                }
+
                 Column {
                     Layout.fillWidth: true
                     spacing: Tokens.spacing.small

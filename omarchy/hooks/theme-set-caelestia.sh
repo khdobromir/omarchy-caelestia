@@ -149,11 +149,34 @@ def read_colours(path):
         return tomllib.load(file)
 
 
+def material_scheme(directory, name):
+    try:
+        data = json.loads((directory / "caelestia-material.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("format") != "caelestia-material-3":
+        return None
+    palette = data.get("colours")
+    if not isinstance(palette, dict) or not {"primary", "surface", "outline"} <= palette.keys():
+        return None
+    if not all(isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F]{6}", value) for value in palette.values()):
+        return None
+    if data.get("mode") not in ("light", "dark") or not isinstance(data.get("variant"), str):
+        return None
+    return {
+        "name": name,
+        "mode": data["mode"],
+        "variant": data["variant"],
+        "flavour": "omarchy",
+        "colours": palette,
+    }
+
+
 def theme_palette(name, user, stock):
     for theme in (user, stock):
         palette = theme / "colors.toml"
         if palette.is_file():
-            return make_scheme(read_colours(palette), name)
+            return material_scheme(theme, name) or make_scheme(read_colours(palette), name)
 
     for theme in (user, stock):
         config = theme / "alacritty.toml"
@@ -208,7 +231,7 @@ write_if_changed(state / "wallpaper/path.txt", f"{background}\n" if background e
 
 try:
     name = (current / "theme.name").read_text().strip()
-    scheme = make_scheme(read_colours(current / "theme/colors.toml"), name)
+    scheme = material_scheme(current / "theme", name) or make_scheme(read_colours(current / "theme/colors.toml"), name)
 except (OSError, ValueError) as error:
     sys.exit(f"Omarchy theme sync: {error}")
 write_if_changed(state / "scheme.json", json.dumps(scheme, indent=2))

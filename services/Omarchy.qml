@@ -14,6 +14,11 @@ Singleton {
 
     signal clipboardRequested
 
+    Component.onCompleted: {
+        if (root.active)
+            Qt.callLater(() => MaterialThemes);
+    }
+
     FileView {
         path: root.active ? root.currentTheme : ""
         preload: false
