@@ -26,6 +26,7 @@ python3 "$editor" remove "$fixture/bindings.lua"
 luac -p "$fixture/bindings.lua"
 
 "$target" stop
+bash "$repo/omarchy/clipboard.sh" uninstall
 if ! cmp -s -- "$bindings" "$fixture/bindings.lua"; then
     backup=$(mktemp "$state/backups/bindings.lua.XXXXXXXX")
     cp -p -- "$bindings" "$backup"

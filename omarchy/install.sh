@@ -102,6 +102,9 @@ lib="$release/lib/caelestia"
 install -m 755 "$repo/omarchy/scripts/caelestia-toggle.sh" "$lib/omarchy-caelestia-toggle"
 install -m 644 "$repo/omarchy/scripts/hypr-geometry.lua" "$lib/hypr-geometry.lua"
 install -m 755 "$repo/omarchy/hooks/theme-set-caelestia.sh" "$lib/omarchy-theme-sync"
+install -D -m 644 "$repo/omarchy/clipboard/manifest.json" "$lib/clipboard/manifest.json"
+install -m 644 "$repo/omarchy/clipboard/ClipboardBridge.qml" "$lib/clipboard/ClipboardBridge.qml"
+ln -s -- "${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/clipboard" "$lib/clipboard/native"
 touch "$release/.omarchy-caelestia-managed"
 
 cp -p -- "$bindings" "$staging/expected-bindings"
@@ -144,6 +147,9 @@ trap - EXIT
 (( ! old_moved )) || rm -rf -- "$previous"
 rm -rf -- "$staging"
 printf 'Caelestia staged at %s\n' "$prefix"
+if ! bash "$repo/omarchy/clipboard.sh" install; then
+    printf '%s\n' 'Caelestia clipboard extension unavailable; the native clipboard picker will be used.' >&2
+fi
 if (( ! was_running )); then
     printf '%s\n' 'Enable Caelestia with Super+Alt+F12 or omarchy-caelestia-toggle on.'
 fi

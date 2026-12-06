@@ -8,6 +8,7 @@ import "modules"
 import "modules/drawers"
 import "modules/background"
 import "modules/areapicker"
+import "modules/clipboard"
 import "modules/lock"
 import QtQuick
 import Quickshell
@@ -34,6 +35,7 @@ ShellRoot {
     }
 
     AreaPicker {}
+    Clipboard {}
     Shortcuts {}
 
     LazyLoader {

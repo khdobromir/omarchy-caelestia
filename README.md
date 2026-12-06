@@ -21,6 +21,7 @@ This stages a Release build in the local data directory, adds a backed-up block 
 | Super+Shift+Alt+comma | Open or close Caelestia notification history |
 | Super+Shift+comma | Clear Caelestia notification history |
 | Super+Ctrl+Alt+comma | Toggle Caelestia Do Not Disturb |
+| Super+Ctrl+V | Search clipboard history |
 | Print or Super+Ctrl+Alt+C | Select an area or window in Caelestia, then edit, copy or save in Omasnap |
 | Super+Alt+C | Omarchy capture menu |
 | `omarchy-caelestia-toggle on` or `off` | Select a shell and save the choice for the next login |
@@ -50,6 +51,8 @@ The Screen recorder card in Utilities uses Omarchy's recorder. Choose fullscreen
 
 Keep awake in Utilities controls the same `stay-awake` setting as Omarchy. Changes made in Omarchy or with `omarchy toggle idle stay-awake` and `omarchy toggle idle allow-idle` are reflected in Caelestia. Standalone Caelestia uses its Wayland idle inhibitor.
 
+Open clipboard history with Super+Ctrl+V or the **Clipboard history** launcher action. Use Up and Down to select, Enter to copy, Ctrl+Delete to remove the selected entry, and Escape to close. Clear history asks for confirmation. The installed extension uses the native Omarchy plugin's history, preview rules and sensitive-copy exclusions. If another clipboard plugin is selected or the extension is unavailable, the shortcut opens the native picker.
+
 ## Update and uninstall
 
 ```bash
@@ -58,5 +61,7 @@ Keep awake in Utilities controls the same `stay-awake` setting as Omarchy. Chang
 ```
 
 Update stages the build before stopping a managed Caelestia instance. It preserves the selection and restores the previous build if an active update fails to start. Uninstall removes the managed Lua block and user-local installation while preserving user edits, Caelestia settings, logs and backups.
+
+Before downgrading to a revision without the clipboard extension, run `bash omarchy/clipboard.sh uninstall` from the current revision. Omarchy switches back to its built-in plugin and keeps its history.
 
 See [AUDIT.md](AUDIT.md), [ROADMAP.md](ROADMAP.md), [COMPATIBILITY.md](COMPATIBILITY.md) and [BENCHMARKS.md](BENCHMARKS.md) for the environment, current work and test results.

@@ -12,6 +12,8 @@ Singleton {
     readonly property string state: `${Paths.stateHome}/omarchy-caelestia`
     readonly property string currentTheme: `${Paths.home}/.local/state/omarchy/current`
 
+    signal clipboardRequested
+
     FileView {
         path: root.active ? root.currentTheme : ""
         preload: false

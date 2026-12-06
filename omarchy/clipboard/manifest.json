@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "caelestia.clipboard",
+  "name": "Clipboard",
+  "version": "1.0.0",
+  "author": "Caelestia",
+  "description": "Clipboard history controls for Caelestia",
+  "kinds": ["overlay"],
+  "keepLoaded": true,
+  "entryPoints": { "overlay": "ClipboardBridge.qml" },
+  "omarchy": { "clonedFrom": "omarchy.clipboard" }
+}

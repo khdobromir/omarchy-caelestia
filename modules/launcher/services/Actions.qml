@@ -25,7 +25,10 @@ Searcher {
 
         model: {
             const enableDangerous = GlobalConfig.launcher.enableDangerousActions;
-            return GlobalConfig.launcher.actions.values.filter(a => a.enabled && (enableDangerous || !a.dangerous));
+            const actions = GlobalConfig.launcher.actions.values.filter(a => a.enabled && (enableDangerous || !a.dangerous));
+            if (Omarchy.active)
+                actions.push({name: "Clipboard history", description: "Search saved clipboard entries", icon: "content_paste", command: ["omarchyClipboard"]});
+            return actions;
         }
 
         Action {}
@@ -51,6 +54,10 @@ Searcher {
                 Colours.setMode(command[1]);
             } else {
                 list.screenState.launcher = false;
+                if (Omarchy.active && command[0] === "omarchyClipboard") {
+                    Omarchy.clipboardRequested();
+                    return;
+                }
                 if (Omarchy.active && command.join(" ") === "caelestia wallpaper -r") {
                     Wallpapers.setRandom();
                     return;
