@@ -37,10 +37,15 @@ flock -w 25 9
 if [[ -e "$prefix" ]]; then
     [[ -f "$prefix/.omarchy-caelestia-managed" ]] ||
         die "Remove the previous installer version before migrating: $prefix"
-elif (( update )); then
-    die "Caelestia is not installed."
 fi
-[[ ! -e "$previous" && ! -L "$previous" ]] || die "An interrupted update left $previous."
+[[ ! -L "$previous" ]] || die "Unexpected previous installation symlink: $previous"
+if [[ -e "$previous" ]]; then
+    [[ ! -e "$prefix" && -f "$previous/.omarchy-caelestia-managed" ]] ||
+        die "An interrupted update left $previous. See the recovery instructions in README.md."
+    mv -T -- "$previous" "$prefix"
+    printf 'Recovered the previous installation at %s\n' "$prefix"
+fi
+if (( update )) && [[ ! -d "$prefix" ]]; then die "Caelestia is not installed."; fi
 if [[ -L "$controller" ]]; then
     [[ $(readlink -- "$controller") == "$target" ]] || die "Controller path belongs to another installation."
 elif [[ -e "$controller" ]]; then
@@ -55,11 +60,12 @@ disabled_created=0
 was_running=0
 old_stopped=0
 backup=
+build_pid=
 rollback() {
     local rc=$?
     if (( rc != 0 )); then
         printf '%s\n' "Installation failed. Restoring the previous installation." >&2
-        if (( swapped )); then
+        if (( swapped )) && [[ ! -d "$release" ]]; then
             if ! "$target" stop; then
                 printf 'New installation retained at %s for recovery.\n' "$prefix" >&2
                 rm -rf -- "$staging"
@@ -67,10 +73,12 @@ rollback() {
             fi
             rm -rf -- "$prefix"
         fi
-        if (( old_moved )) && ! mv -- "$previous" "$prefix"; then
+        if (( old_moved )) && [[ -d "$previous" ]] && ! mv -T -- "$previous" "$prefix"; then
             printf 'Previous installation remains at %s.\n' "$previous" >&2
         fi
-        (( ! linked )) || rm -f -- "$controller"
+        if (( linked )) && [[ -L "$controller" && $(readlink -- "$controller") == "$target" ]]; then
+            rm -f -- "$controller"
+        fi
         (( ! disabled_created )) || rm -f -- "$state/disabled"
         if (( bindings_changed )); then
             if cmp -s -- "$bindings" "$staging/expected-bindings"; then
@@ -84,20 +92,31 @@ rollback() {
     fi
     rm -rf -- "$staging"
 }
+interrupt() {
+    trap '' HUP INT TERM
+    if [[ -n "$build_pid" ]]; then
+        kill -TERM "$build_pid" 2>/dev/null || true
+        wait "$build_pid" || true
+    fi
+    exit "$1"
+}
 trap rollback EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+trap 'interrupt 129' HUP
+trap 'interrupt 130' INT
+trap 'interrupt 143' TERM
 
-build="$repo/build/omarchy"
 source_repo="${CAELESTIA_INSTALL_SOURCE:-$repo}"
 revision="${CAELESTIA_INSTALL_REVISION:-$(git -C "$repo" rev-parse --verify HEAD)}"
-cmake -S "$repo" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DGIT_REVISION="$revision" \
-    -DENABLE_MODULES='extras;plugin;shell' -DINSTALL_LIBDIR=lib/caelestia \
-    -DINSTALL_QMLDIR=lib/qt6/qml -DINSTALL_QSCONFDIR=etc/xdg/quickshell/caelestia
-cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 release="$staging/release"
-cmake --install "$build" --prefix "$release"
+post_update="$repo/omarchy/scripts/post-update.sh"
+build_before=$(bash "$post_update" --fingerprint | bash "$post_update" --build-inputs)
+[[ -n "$build_before" ]] || die "Cannot identify the native build dependencies."
+python3 -u "$repo/omarchy/scripts/build.py" "$repo" "$release" "$revision" 9>&- &
+build_pid=$!
+build_status=0
+wait "$build_pid" || build_status=$?
+build_pid=
+(( build_status == 0 )) || exit "$build_status"
 
 lib="$release/lib/caelestia"
 [[ -f "$release/etc/xdg/quickshell/caelestia/shell.qml" &&
@@ -115,6 +134,8 @@ ln -s -- "${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/clipboard" "$lib/cli
 touch "$release/.omarchy-caelestia-managed"
 printf '%s\n' "$source_repo" >"$release/.omarchy-caelestia-source"
 "$lib/omarchy-caelestia-post-update" --fingerprint >"$release/.omarchy-caelestia-packages"
+[[ $build_before == "$("$lib/omarchy-caelestia-post-update" --build-inputs <"$release/.omarchy-caelestia-packages")" ]] ||
+    die "Native dependencies changed during staging. Retry after the system update."
 "$lib/omarchy-caelestia-post-update" --verify-libraries "$release/lib/qt6/qml/Caelestia"
 
 cp -p -- "$bindings" "$staging/expected-bindings"
@@ -125,29 +146,29 @@ if [[ -x "$target" ]]; then
     if "$target" status; then
         was_running=1
     fi
-    "$target" stop
     old_stopped=1
+    "$target" stop
 fi
 if [[ -d "$prefix" ]]; then
-    mv -- "$prefix" "$previous"
     old_moved=1
+    mv -T -- "$prefix" "$previous"
 elif [[ ! -e "$state/disabled" ]]; then
-    touch "$state/disabled"
     disabled_created=1
+    touch "$state/disabled"
 fi
-mv -- "$release" "$prefix"
 swapped=1
+mv -T -- "$release" "$prefix"
 if [[ ! -L "$controller" ]]; then
-    ln -s -- "$target" "$controller"
     linked=1
+    ln -s -- "$target" "$controller"
 fi
 
 if ! cmp -s -- "$bindings" "$staging/expected-bindings"; then
     backup=$(mktemp "$state/backups/bindings.lua.XXXXXXXX")
     cp -p -- "$bindings" "$backup"
-    python3 "$editor" install "$bindings"
     bindings_changed=1
-    hyprctl reload config-only | grep -Fxq ok
+    python3 "$editor" install "$bindings"
+    [[ $(hyprctl reload config-only) == ok ]]
     errors=$(hyprctl configerrors)
     [[ -z "$errors" ]] || die "$errors"
 fi

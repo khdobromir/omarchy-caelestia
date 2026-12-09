@@ -68,7 +68,41 @@ Type `>omarchy` in the launcher to browse Omarchy categories, then add a search 
 
 Update stages the build before stopping a managed Caelestia instance. It preserves the selection and restores the previous build if an active update fails to start. Uninstall removes the managed Lua block and user-local installation while preserving user edits, Caelestia settings, logs and backups.
 
-The managed Omarchy post-update hook queues a compatibility check after `omarchy update` releases its lock, including the later AUR phase. If the installed build needs to be rebuilt, the hook stages a snapshot of the local checkout's committed HEAD. An incompatible build returns control to the native Omarchy profile and leaves the selected profile recorded for a later retry. The check and result are recorded in `${XDG_STATE_HOME:-~/.local/state}/omarchy-caelestia/post-update.log`.
+The managed Omarchy post-update hook waits for the update lock to be released after pacman hooks, migrations, mise, AUR and the reboot prompt. It checks the running session and installed libraries. Omarchy, Hyprland, Quickshell and runtime-only Qt updates can pass without rebuilding or restarting Caelestia. A native dependency change or a failed library check triggers a clean staged build from the local checkout's committed HEAD. Missing managed Hyprland bindings can be repaired separately with a backup. A failed or deferred build keeps the pending check available for retry and preserves the previous installation.
+
+```bash
+worker="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-caelestia/lib/caelestia/omarchy-caelestia-post-update"
+"$worker" --dry-run  # Show the package, library and bindings plan without writing state
+"$worker" --check    # Run the check in the current Hyprland session
+```
+
+The check logs its result to `${XDG_STATE_HOME:-~/.local/state}/omarchy-caelestia/post-update.log`. At the start of the next check, a log of 1 MiB or more is rotated to `post-update.log.1`. Build output includes the duration and status of each phase, CPU time, maximum child RSS and sampled CPU temperature. A thermal deferral returns status 75.
+
+| Environment variable | Default | Effect |
+| --- | ---: | --- |
+| `CAELESTIA_BUILD_JOBS` | 2 | CMake and Ninja job limit, from 1 to 4. Qt autogen uses one worker. |
+| `CAELESTIA_CPU_QUOTA` | 100 | Percent of one logical CPU in a transient systemd user scope, from 25 to 200. If the quota cannot be verified, CPU affinity limits the build to one logical CPU at the default setting. |
+| `CAELESTIA_TEMP_RESUME` / `CAELESTIA_TEMP_START` | 75 / 80 °C | At the start threshold, wait until the resume threshold. |
+| `CAELESTIA_TEMP_PAUSE` / `CAELESTIA_TEMP_ABORT` | 85 / 90 °C | At 85 °C, terminate the current staged build and allow one clean retry after cooling. At 90 °C, defer the build. |
+| `CAELESTIA_COOL_TIMEOUT` | 300 | Seconds per cooling wait, from 1 to 1800. |
+
+Export overrides in the environment that launches the installer or Omarchy update. The build sets its own `MAKEFLAGS` and `CMAKE_BUILD_PARALLEL_LEVEL`, runs at nice +10 and uses best-effort I/O priority 7. When no reliable CPU sensor is available at startup, it logs the condition and uses one job with at most a one-CPU budget. Losing a sensor during a monitored build defers it. Thermal limits must satisfy `resume < start <= pause < abort`, with an abort threshold up to 94 °C. These are sampled software limits for Caelestia's staged build. Omarchy and package transactions retain their own execution policy.
+
+### Applying and rolling back the guarded updater
+
+Commit the reviewed project changes locally before applying them. The hook rebuilds from committed source and defers if HEAD predates the guarded installer.
+
+From the project checkout, back up the managed user installation and run the guarded update while Omarchy is idle.
+
+```bash
+data="${XDG_DATA_HOME:-$HOME/.local/share}"
+backup=$(mktemp -d "${XDG_STATE_HOME:-$HOME/.local/state}/caelestia-before-update.XXXXXXXX") &&
+    cp -a -- "$data/omarchy-caelestia" "$backup/prefix" &&
+    printf 'Rollback copy: %s\n' "$backup/prefix" &&
+    ./omarchy/update.sh --skip-deps
+```
+
+The explicit installer starts a fresh staged build. If staging fails, it keeps the prior release. An interrupted swap with only `omarchy-caelestia.previous` left is recovered by the next manual update. If both directories are present after a hard interruption, keep both for recovery. To roll back a completed update while Omarchy is idle, stop the managed profile with `omarchy-caelestia-toggle stop`, move the current managed prefix to a free sibling path, then restore the saved prefix to `$data/omarchy-caelestia`. The managed hook and launcher symlinks use that stable path. To suspend an older updater upon rollback, use its `--unregister` option and move any `post-update.pending` marker from the project state directory into the backup. Then use `omarchy-caelestia-toggle on` if the profile was previously active.
 
 Before downgrading to a revision without the clipboard extension, run `bash omarchy/clipboard.sh uninstall` from the current revision. Omarchy switches back to its built-in plugin and keeps its history.
 

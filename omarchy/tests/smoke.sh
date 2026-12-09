@@ -51,6 +51,34 @@ printf '%s\n' '-- user edit' | tee -a "$bindings" >> "$tmp/original"
 python3 "$repo/omarchy/scripts/bindings.py" remove "$bindings"
 cmp "$bindings" "$tmp/original"
 
+mkdir "$tmp/repair-bin"
+cat >"$tmp/repair-bin/hyprctl" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+    reload) echo ok ;;
+    configerrors)
+        if [[ -f $REPAIR_FAIL ]] && grep -q 'BEGIN OMARCHY-CAELESTIA' "$REPAIR_BINDINGS"; then
+            echo 'Rejected managed bindings'
+        fi
+        ;;
+esac
+STUB
+chmod +x "$tmp/repair-bin/hyprctl"
+repair() {
+    REPAIR_BINDINGS="$bindings" REPAIR_FAIL="$tmp/repair-fail" PATH="$tmp/repair-bin:$PATH" \
+        python3 "$repo/omarchy/scripts/bindings.py" repair "$bindings" "$tmp/repair-backups"
+}
+touch "$tmp/repair-fail"
+if repair; then exit 1; fi
+cmp "$bindings" "$tmp/original"
+rm "$tmp/repair-fail"
+repair
+python3 "$repo/omarchy/scripts/bindings.py" check "$bindings"
+sed -i 's/"Launcher"/"User override"/' "$bindings"
+cp "$bindings" "$tmp/modified"
+if repair; then exit 1; fi
+cmp "$bindings" "$tmp/modified"
+
 mkdir "$tmp/omarchy-caelestia"
 XDG_RUNTIME_DIR="$tmp" HYPRLAND_INSTANCE_SIGNATURE=fixture lua - "$repo/omarchy/scripts/hypr-geometry.lua" <<'LUA'
 local config, rules, keys = nil, {}, {}

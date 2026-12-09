@@ -81,7 +81,7 @@ release_notifications() {
 
 reload_geometry() {
     local errors
-    hyprctl reload config-only | grep -Fxq ok || return 1
+    [[ $(hyprctl reload config-only) == ok ]] || return 1
     errors=$(hyprctl configerrors) || return 1
     [[ -z "$errors" ]] || { printf '%s\n' "$errors" >&2; return 1; }
 }
@@ -144,7 +144,7 @@ supervise() {
     restore_bar
     [[ -f "$shell" ]] || die "Caelestia is not installed."
     local deadline=$((SECONDS + 15)) ready
-    until timeout 1s omarchy-shell shell ping 2>/dev/null | grep -Fxq ok; do
+    until [[ $(timeout 1s omarchy-shell shell ping 2>/dev/null) == ok ]]; do
         (( SECONDS < deadline )) || die "Omarchy shell IPC is unavailable."
         sleep .25
     done
@@ -266,7 +266,7 @@ case "${1:-toggle}" in
                 toggle) runtime_busy || resume=1 ;;
             esac
             if (( resume )) || [[ ${1:-toggle} == start ]]; then
-                "$prefix/lib/caelestia/omarchy-caelestia-post-update" --resume >>"$state/post-update.log" 2>&1 ||
+                "$prefix/lib/caelestia/omarchy-caelestia-post-update" --resume ||
                     die "Caelestia compatibility check is pending. See $state/post-update.log"
             fi
         fi
